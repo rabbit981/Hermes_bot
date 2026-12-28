@@ -1,26 +1,26 @@
 import os
 import re
-import csv
 import json
 import time
 import copy
+import uuid
+import random
 import html as htmllib
 import datetime
 import threading
 import functools
-import unicodedata
-import concurrent.futures
 import pytz
 import telebot
+from telebot import types
 import requests
 import feedparser
-import yfinance as yf
 from flask import Flask
 
 # =====================================================================
-#  HERMES ALL-IN-ONE BOT
-#  Chat AI | Live Market | Nifty 200 | Paper Trading | News | Weather
-#  Cricket | Football | Backtest | Uptime | Cloud-save
+#  HERMES PERSONAL ROUTINE & STUDY COACH
+#  UPPSC + Coding | 9 AM–1 AM | Anti-Reel & "RAM Mat Jalao"
+#  45-Min Sessions | Movie Gate | 1-3-7 Revision | Sunday Revision Day
+#  Random Subah/Shaam News | 4 PM Khana | 6 PM Exercise + Worry Time
 # =====================================================================
 
 # ================= 1. CONFIGURATION =================
@@ -30,53 +30,84 @@ CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 PORT = int(os.environ.get("PORT", 8080))
 RENDER_URL = os.environ.get("RENDER_EXTERNAL_URL")
-UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL")      # optional (data restart pe safe rahe)
+UPSTASH_URL = os.environ.get("UPSTASH_REDIS_REST_URL")      # optional cloud persistence
 UPSTASH_TOKEN = os.environ.get("UPSTASH_REDIS_REST_TOKEN")  # optional
 REMOTE_KEY = os.environ.get("STATE_KEY", "hermes_state_v1")
 STATE_FILE = "hermes_state.json"
 
-if not BOT_TOKEN:
-    raise SystemExit("TELEGRAM_BOT_TOKEN set nahi hai. Render Environment mein add karein.")
-
-bot = telebot.TeleBot(BOT_TOKEN, threaded=True)
 IST = pytz.timezone("Asia/Kolkata")
 START_TIME = datetime.datetime.now(IST)
-ALERTS_ACTIVE = True
 LOCK = threading.RLock()
 
-# ---- Trading rules (paper) ----
-MARKET_OPEN = datetime.time(9, 20)
-LAST_ENTRY = datetime.time(14, 45)      # iske baad naya trade nahi
-SQUARE_OFF = datetime.time(15, 15)
-PER_TRADE_AMOUNT = 25000
-MAX_POSITIONS = 3
-MAX_TRADES_PER_DAY = 12
-DAILY_MAX_LOSS = 2000.0                 # din ka max loss (Rs) - iske baad naye trade band
-COOLDOWN_MIN = 45                       # ek stock band hone ke baad dobara entry ke liye wait
-SLIPPAGE = 0.0005                       # 0.05% slippage har order pe
-TARGET_PCT = 0.01
-SL_PCT = 0.005
+# Schedule boundaries (IST)
+DAY_ROLLOVER_HOUR = 5          # 12:00 AM–1:00 AM still counts as the same routine day
+WAKE_HOUR = 9                  # 9:00 AM: no auto messages before this
+SLEEP_GATE_HOUR = 1            # 1:00 AM: sleep gate starts
+CHECKIN_HOURS = (12, 15, 21, 0)  # every 3 hours (18:00 handled by 6 PM Reset + Worry Time)
+DEFAULT_SESSION_MIN = 45
+MOVIE_PAUSE_MIN = 120          # 2 hours
+WORRY_MIN = 15
+MEAL_HOUR = 16                 # 4:00 PM
+RESET_HOUR = 18                # 6:00 PM
+WIND_DOWN_HM = (0, 45)         # 12:45 AM
+DAY_WRAP_HM = (0, 30)          # 12:30 AM
 
-# ---- NSE holidays 2026 (weekday wale) ----
-NSE_HOLIDAYS = {
-    "2026-01-26": "Republic Day", "2026-03-03": "Holi", "2026-03-26": "Shri Ram Navami",
-    "2026-03-31": "Shri Mahavir Jayanti", "2026-04-03": "Good Friday",
-    "2026-04-14": "Dr. Ambedkar Jayanti", "2026-05-01": "Maharashtra Day", "2026-05-28": "Bakri Id",
-    "2026-06-26": "Muharram", "2026-09-14": "Ganesh Chaturthi", "2026-10-02": "Mahatma Gandhi Jayanti",
-    "2026-10-20": "Dussehra", "2026-11-10": "Diwali-Balipratipada",
-    "2026-11-24": "Guru Nanak Jayanti", "2026-12-25": "Christmas",
+DEFAULT_TASKS = [
+    {"id": "water_am", "label": "💧 Subah Paani & No Reels"},
+    {"id": "exercise", "label": "🏃 Exercise / Bahar Walk"},
+    {"id": "code", "label": "💻 Code Study"},
+    {"id": "uppsc", "label": "📚 UPPSC Chapterwise"},
+    {"id": "maths", "label": "📐 Maths & Reasoning"},
+    {"id": "pyq", "label": "📝 PYQ Practice"},
+    {"id": "ca", "label": "📰 Current Affairs"},
+    {"id": "revision", "label": "🔁 Revision"},
+]
+
+RAM_LINES = [
+    "🧠 Reel/Shorts mat dekhna — <b>RAM jaayega!</b>",
+    "🚫 Faltu kisi se behas mat karna — <b>RAM jaayega!</b>",
+    "⚡ Apna kaam karo, apna <b>RAM mat jalao!</b>",
+    "📵 Phone side rakho — ek Reel nahi, seedha focus!",
+    "🔥 Shant dimag + deep kaam = jeet. <b>RAM bachao!</b>",
+]
+
+WATER_SNACK_LINES = [
+    "💧 1 glass <b>paani piyo</b>! Body & dimag dono charge honge.",
+    "💧 Paani piya ya bhool gaye? Abhi 1 glass pi lo.",
+    "🥜 Thoda halka <b>snacks / fruit / dry fruits</b> kha lo aur paani piyo.",
+    "💧 Break lo: paani piyo, aankhein door dekho, seedhe baitho.",
+    "🍎 Halka snack time? Khaali pet mat padho — paani + kuch healthy le lo.",
+]
+
+LOW_MODE_TARGETS = (
+    "🛟 <b>NO-ZERO-DAY (Rescue Mode)</b>\n"
+    "Aaj heavy mat lo — bas ye minimum karke streak bachao:\n"
+    "• 💻 15 min Code\n"
+    "• 📝 10 PYQ\n"
+    "• 🔁 1 topic revise\n"
+    "• 💧 Paani + 🚫 No Reels (RAM bachao!)"
+)
+
+NEWS_FEEDS = {
+    "🇮🇳 India Top": "https://news.google.com/rss/headlines/section/topic/NATION?hl=en-IN&gl=IN&ceid=IN:en",
+    "🌍 World": "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-IN&gl=IN&ceid=IN:en",
+    "💻 Tech & AI": "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-IN&gl=IN&ceid=IN:en",
+    "📰 Current Affairs": "https://news.google.com/rss/search?q=India+current+affairs+UPPSC+government+policy&hl=en-IN&gl=IN&ceid=IN:en",
 }
+
+# Only instantiate TeleBot when token is present (allows importing for syntax/unit checks)
+bot = telebot.TeleBot(BOT_TOKEN, threaded=True) if BOT_TOKEN else None
 
 # ================= 2. FLASK SERVER + KEEP ALIVE =================
 server = Flask(__name__)
 
 @server.route("/")
 def home():
-    return "Hermes Engine is Running 24/7!"
+    return "Hermes Study & Routine Coach is Running 24/7!"
 
 @server.route("/health")
 def health():
-    return {"status": "healthy", "time": datetime.datetime.now(IST).strftime("%H:%M:%S")}
+    return {"status": "healthy", "time": now_ist().strftime("%H:%M:%S")}
 
 def run_web_server():
     server.run(host="0.0.0.0", port=PORT)
@@ -91,25 +122,96 @@ def keep_alive_loop():
             except Exception:
                 pass
 
-# ================= 3. STATE (file + optional cloud) =================
+# ================= 3. TIME HELPERS =================
+def now_ist():
+    return datetime.datetime.now(IST)
+
+def esc(x):
+    return htmllib.escape(str(x), quote=False)
+
+def routine_date(dt=None):
+    """Routine day rolls over at 5:00 AM IST so 12:00–1:00 AM belongs to the same day."""
+    dt = dt or now_ist()
+    if dt.hour < DAY_ROLLOVER_HOUR:
+        return (dt.date() - datetime.timedelta(days=1))
+    return dt.date()
+
+def today_key(dt=None):
+    return routine_date(dt).isoformat()
+
+def tomorrow_key(dt=None):
+    return (routine_date(dt) + datetime.timedelta(days=1)).isoformat()
+
+def is_sunday(dt=None):
+    return routine_date(dt).weekday() == 6
+
+def is_quiet_hours(dt=None):
+    """Quiet hours: 1:00 AM to 8:59 AM IST (Sleep Gate itself runs at 1:00 AM until YES)."""
+    dt = dt or now_ist()
+    return SLEEP_GATE_HOUR <= dt.hour < WAKE_HOUR
+
+def fmt_uptime():
+    secs = int((now_ist() - START_TIME).total_seconds())
+    d, r = divmod(secs, 86400)
+    h, r = divmod(r, 3600)
+    m = r // 60
+    txt = (f"{d} din " if d else "") + f"{h} ghante {m} minute"
+    return txt, secs / 3600
+
+def rand_time_hm(h1, m1, h2, m2):
+    a = h1 * 60 + m1
+    b = h2 * 60 + m2
+    pick = random.randint(a, b)
+    return f"{pick // 60:02d}:{pick % 60:02d}"
+
+def minutes_since_midnight(dt=None):
+    dt = dt or now_ist()
+    return dt.hour * 60 + dt.minute
+
+# ================= 4. STATE (file + optional Upstash cloud) =================
 DEFAULT_STATE = {
-    "account": {"capital": 100000.0, "available_cash": 100000.0, "realized_pnl": 0.0,
-                "charges_total": 0.0, "trades_count": 0, "wins": 0, "positions": {}},
-    "watchlist": ["RELIANCE", "HDFCBANK", "INFY", "TCS", "ICICIBANK"],
-    "trade_history": [],
-    "price_alerts": [],
     "alerts_active": True,
     "city": "Delhi",
+    "exam_date": None,
+    "exam_name": "UPPSC",
     "last_heartbeat": None,
-    "jobs_done": {},
-    "extra_holidays": [],
-    "last_exit": {},
-    "last_news": 0,
-    "day_stats": {"day": "", "opened": 0, "pnl": 0.0, "halted": False},
+    "tasks": copy.deepcopy(DEFAULT_TASKS),
+    "current_day": "",
+    "daily_done": {},          # {task_id: True}
+    "history": {},             # {day_key: {"done": [...], "total": int, "missed": [...], "logs": [...], "sessions": [...], "low_mode": bool}}
+    "missed_yesterday": [],    # list of task labels carried forward
+    "morning_ready": False,    # True once user clicks Fresh/Start or 20 min pass
+    "morning_shown_ts": 0,
+    "low_mode": False,
+    "sleeping_day": "",        # day_key for which user confirmed YES at 1 AM sleep gate
+    "sleep_snooze_until": 0,
+    "last_sleep_ping": 0,
+    "meal_done": False,
+    "meal_snooze_until": 0,
+    "meal_last_ping": 0,
+    "meal_pings": 0,
+    "reset_done": False,
+    "active_session": None,    # {"kind": "study"|"movie"|"worry"|"break", "label": str, "start_ts": float, "end_ts": float, "min": int, "add_topic": bool}
+    "last_ended_session": None,  # stores last expired study session so callback_data stays tiny
+    "pending_movie": None,     # label awaiting confirmation
+    "topics": [],              # [{"id": str, "name": str, "studied_on": "YYYY-MM-DD", "done_stages": [1,3,7]}]
+    "notes": [],               # [{"id": str, "text": str, "due_day": "YYYY-MM-DD", "done": False}]
+    "worries": [],             # [{"id": str, "text": str, "day": "YYYY-MM-DD", "ts": float}]
+    "daily_logs": [],          # ["text", ...]
+    "awaiting_wrap_log": False,
+    "awaiting_worry_text": False,
+    "jobs_done": {},           # {job_name: day_key}
+    "news_schedule": {"day": "", "morning": "10:15", "evening": "18:45"},
+    "next_water_ts": 0,
+    "next_phone_ts": 0,
+    "session_prompt_after": 0,
+    "streak": 0,
 }
+
 state = copy.deepcopy(DEFAULT_STATE)
 PERSIST_MODE = "Local file (Render restart pe reset ho sakta hai)"
 _DIRTY = threading.Event()
+ALERTS_ACTIVE = True
 
 def merge_defaults(loaded, default):
     for k, v in default.items():
@@ -120,8 +222,12 @@ def merge_defaults(loaded, default):
     return loaded
 
 def remote_cmd(cmd):
-    r = requests.post(UPSTASH_URL, headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"},
-                      json=cmd, timeout=10)
+    r = requests.post(
+        UPSTASH_URL,
+        headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"},
+        json=cmd,
+        timeout=10,
+    )
     return r.json()
 
 def load_state():
@@ -139,26 +245,28 @@ def load_state():
     if loaded is None:
         try:
             if os.path.exists(STATE_FILE):
-                with open(STATE_FILE) as f:
+                with open(STATE_FILE, encoding="utf-8") as f:
                     loaded = json.load(f)
         except Exception as e:
             print(f"State load error: {e}")
     if isinstance(loaded, dict):
         state = merge_defaults(loaded, DEFAULT_STATE)
+        # Migrate cleanly from old stock-bot state if present
+        if not state.get("tasks") or not isinstance(state["tasks"], list):
+            state["tasks"] = copy.deepcopy(DEFAULT_TASKS)
     ALERTS_ACTIVE = state.get("alerts_active", True)
 
 def save_state():
     try:
         with LOCK:
             state["alerts_active"] = ALERTS_ACTIVE
-            with open(STATE_FILE, "w") as f:
-                json.dump(state, f)
+            with open(STATE_FILE, "w", encoding="utf-8") as f:
+                json.dump(state, f, ensure_ascii=False)
         _DIRTY.set()
     except Exception as e:
         print(f"State save error: {e}")
 
 def remote_sync_loop():
-    """Cloud mein data har 20 sec mein (agar badla ho) save karta hai."""
     if not (UPSTASH_URL and UPSTASH_TOKEN):
         return
     while True:
@@ -167,25 +275,13 @@ def remote_sync_loop():
             _DIRTY.clear()
             try:
                 with LOCK:
-                    snap = json.dumps(state)
+                    snap = json.dumps(state, ensure_ascii=False)
                 remote_cmd(["SET", REMOTE_KEY, snap])
             except Exception as e:
                 print(f"Cloud save error: {e}")
                 _DIRTY.set()
 
-load_state()
-
-# Restart hone par pata chale bot kitni der band tha
 DOWNTIME_NOTE = ""
-try:
-    _ph = state.get("last_heartbeat")
-    if _ph:
-        _gap = (datetime.datetime.now(IST) - datetime.datetime.fromisoformat(_ph)).total_seconds()
-        if _gap > 240:
-            DOWNTIME_NOTE = (f"⚠️ Bot pichli baar ~{int(_gap // 3600)} ghante "
-                             f"{int(_gap % 3600 // 60)} minute band raha.")
-except Exception:
-    pass
 
 def heartbeat_loop():
     while True:
@@ -194,40 +290,7 @@ def heartbeat_loop():
         save_state()
         time.sleep(60)
 
-# ================= 4. HELPERS =================
-def now_ist():
-    return datetime.datetime.now(IST)
-
-def esc(x):
-    return htmllib.escape(str(x), quote=False)
-
-def norm(s):
-    s = unicodedata.normalize("NFKD", str(s))
-    return "".join(c for c in s if not unicodedata.combining(c)).lower()
-
-MARKET_CONFIRMED_DATE = None
-AUTO_HOLIDAY_DATE = None
-
-def holiday_name(d=None):
-    d = d or now_ist().date()
-    key = d.isoformat()
-    if key in NSE_HOLIDAYS:
-        return NSE_HOLIDAYS[key]
-    with LOCK:
-        if key in state.get("extra_holidays", []):
-            return "Custom holiday"
-    if AUTO_HOLIDAY_DATE == key:
-        return "Market band (data nahi aaya)"
-    return None
-
-def is_trading_day(d=None):
-    d = d or now_ist().date()
-    return d.weekday() < 5 and holiday_name(d) is None
-
-def is_market_hours():
-    n = now_ist()
-    return is_trading_day(n.date()) and MARKET_OPEN <= n.time() < SQUARE_OFF
-
+# ================= 5. TELEGRAM SEND HELPERS =================
 def chunk_text(text, limit=3800):
     chunks, cur = [], ""
     for line in str(text).split("\n"):
@@ -246,123 +309,574 @@ def chunk_text(text, limit=3800):
     chunks = [c.rstrip("\n") for c in chunks if c.strip()]
     return chunks or [""]
 
-def send(chat_id, text, html=False):
-    """Lambe message ko tukdon mein bhejta hai. HTML fail ho to plain text bhejta hai."""
-    for p in chunk_text(text):
+def send(chat_id, text, html=False, reply_markup=None):
+    if not bot:
+        print(f"[SEND -> {chat_id}] {text}")
+        return
+    parts = chunk_text(text)
+    for i, p in enumerate(parts):
+        kb = reply_markup if i == len(parts) - 1 else None
         try:
-            bot.send_message(chat_id, p, parse_mode="HTML" if html else None)
+            bot.send_message(chat_id, p, parse_mode="HTML" if html else None, reply_markup=kb)
         except Exception as e:
             print(f"Send error: {e}")
             if html:
                 try:
-                    bot.send_message(chat_id, htmllib.unescape(re.sub(r"<[^>]+>", "", p)))
+                    plain = htmllib.unescape(re.sub(r"<[^>]+>", "", p))
+                    bot.send_message(chat_id, plain, reply_markup=kb)
                 except Exception as e2:
                     print(f"Plain send error: {e2}")
 
-def notify(text, html=True):
+def notify(text, html=True, reply_markup=None):
     if CHAT_ID and ALERTS_ACTIVE:
-        send(CHAT_ID, text, html)
+        send(CHAT_ID, text, html=html, reply_markup=reply_markup)
+
+def edit_markup(call, new_markup=None):
+    if not bot:
+        return
+    try:
+        bot.edit_message_reply_markup(call.message.chat.id, call.message.message_id, reply_markup=new_markup)
+    except Exception:
+        pass
 
 def is_owner(message):
     if not CHAT_ID:
         return True
     return str(message.chat.id) == str(CHAT_ID)
 
-def yf_symbol(sym):
-    sym = sym.upper().strip()
-    special = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
-    if sym in special:
-        return special[sym]
-    if sym.startswith("^") or "." in sym:
-        return sym
-    return sym + ".NS"
+def is_owner_call(call):
+    if not CHAT_ID:
+        return True
+    return str(call.message.chat.id) == str(CHAT_ID)
 
-def fmt_uptime():
-    secs = int((now_ist() - START_TIME).total_seconds())
-    d, r = divmod(secs, 86400)
-    h, r = divmod(r, 3600)
-    m = r // 60
-    txt = (f"{d} din " if d else "") + f"{h} ghante {m} minute"
-    return txt, secs / 3600
+def make_kb(rows):
+    """rows: list of list of (text, callback_data)."""
+    kb = types.InlineKeyboardMarkup()
+    for row in rows:
+        kb.row(*[types.InlineKeyboardButton(text, callback_data=data) for text, data in row])
+    return kb
 
-# ================= 5. REAL MARKET DATA =================
-_cache = {}
-
-def get_market_data(symbol):
-    """Real 5-min data: price, EMA9/21, VWAP, volume ratio. 60 sec cache."""
-    symbol = symbol.upper()
-    hit = _cache.get(symbol)
-    if hit and time.time() - hit[0] < 60:
-        return hit[1]
-    try:
-        df = yf.Ticker(yf_symbol(symbol)).history(period="5d", interval="5m")
-        if df is None or df.empty:
-            return None
-        df = df.dropna(subset=["Close"])
-        if df.empty:
-            return None
-        if df.index.tz is not None:
-            df.index = df.index.tz_convert(IST)
-        close = df["Close"]
-        ema9 = close.ewm(span=9, adjust=False).mean().iloc[-1]
-        ema21 = close.ewm(span=21, adjust=False).mean().iloc[-1]
-
-        last_day = df.index[-1].date()
-        today = df[df.index.date == last_day]
-        prev = df[df.index.date < last_day]
-        tp = (today["High"] + today["Low"] + today["Close"]) / 3
-        vol_sum = today["Volume"].sum()
-        vwap = (tp * today["Volume"]).sum() / vol_sum if vol_sum > 0 else today["Close"].mean()
-
-        vols = df["Volume"].tail(21)
-        avg_vol = vols.iloc[:-1].mean() if len(vols) > 1 else 0
-        vol_ratio = (vols.iloc[-1] / avg_vol) if avg_vol and avg_vol > 0 else 1.0
-
-        price = float(close.iloc[-1])
-        prev_close = float(prev["Close"].iloc[-1]) if not prev.empty else float(today["Open"].iloc[0])
-        age_min = (now_ist() - df.index[-1]).total_seconds() / 60
-
-        data = {
-            "symbol": symbol,
-            "price": round(price, 2),
-            "ema9": round(float(ema9), 2),
-            "ema21": round(float(ema21), 2),
-            "vwap": round(float(vwap), 2),
-            "vol_ratio": round(float(vol_ratio), 2),
-            "day_high": round(float(today["High"].max()), 2),
-            "day_low": round(float(today["Low"].min()), 2),
-            "change_pct": round((price - prev_close) / prev_close * 100, 2),
-            "fresh": age_min < 20,
-            "last_candle": df.index[-1].strftime("%d-%b %H:%M"),
-            "last_date": last_day.isoformat(),
+# ================= 6. DAY ROLLOVER, TASKS, REVISIONS =================
+def ensure_news_schedule(day):
+    ns = state.get("news_schedule", {})
+    if ns.get("day") != day:
+        state["news_schedule"] = {
+            "day": day,
+            "morning": rand_time_hm(9, 15, 11, 30),
+            "evening": rand_time_hm(17, 30, 20, 0),
         }
-        _cache[symbol] = (time.time(), data)
-        return data
-    except Exception as e:
-        print(f"Data error {symbol}: {e}")
+
+def schedule_next_water(from_ts=None):
+    base = from_ts or time.time()
+    state["next_water_ts"] = base + random.randint(75, 135) * 60
+
+def schedule_next_phone(from_ts=None):
+    base = from_ts or time.time()
+    state["next_phone_ts"] = base + random.randint(95, 165) * 60
+
+def roll_day(dt=None):
+    """Finalizes previous day (records missed tasks & streak) and resets for the new day."""
+    dt = dt or now_ist()
+    day = today_key(dt)
+    with LOCK:
+        prev = state.get("current_day", "")
+        if prev == day:
+            ensure_news_schedule(day)
+            return False
+        if prev:
+            prev_dt = datetime.date.fromisoformat(prev)
+            tasks = list(state.get("tasks", DEFAULT_TASKS))
+            done_map = state.get("daily_done", {})
+            # On Sunday, missed items aren't stacked onto Monday regular list
+            if prev_dt.weekday() == 6:
+                done_ids = [k for k, v in done_map.items() if v]
+                state["history"][prev] = {
+                    "done": done_ids,
+                    "total": len(done_ids),
+                    "missed": [],
+                    "logs": list(state.get("daily_logs", [])),
+                    "sunday": True,
+                    "low_mode": bool(state.get("low_mode")),
+                }
+                state["missed_yesterday"] = []
+            else:
+                done_labels = [t["label"] for t in tasks if done_map.get(t["id"])]
+                missed_labels = [t["label"] for t in tasks if not done_map.get(t["id"])]
+                state["history"][prev] = {
+                    "done": done_labels,
+                    "total": len(tasks),
+                    "missed": missed_labels,
+                    "logs": list(state.get("daily_logs", [])),
+                    "sunday": False,
+                    "low_mode": bool(state.get("low_mode")),
+                }
+                state["missed_yesterday"] = missed_labels
+                if len(done_labels) >= max(1, len(tasks) // 2) or state.get("low_mode") and done_labels:
+                    state["streak"] = state.get("streak", 0) + 1
+                else:
+                    state["streak"] = 0
+            # Keep last 30 days of history
+            if len(state["history"]) > 30:
+                for old_k in sorted(state["history"].keys())[:-30]:
+                    state["history"].pop(old_k, None)
+
+        state["current_day"] = day
+        state["daily_done"] = {}
+        state["morning_ready"] = False
+        state["morning_shown_ts"] = 0
+        state["low_mode"] = False
+        state["meal_done"] = False
+        state["meal_snooze_until"] = 0
+        state["meal_last_ping"] = 0
+        state["meal_pings"] = 0
+        state["reset_done"] = False
+        state["active_session"] = None
+        state["pending_movie"] = None
+        state["daily_logs"] = []
+        state["awaiting_wrap_log"] = False
+        state["awaiting_worry_text"] = False
+        # Clear worries older than 2 days
+        cutoff = (routine_date(dt) - datetime.timedelta(days=2)).isoformat()
+        state["worries"] = [w for w in state.get("worries", []) if w.get("day", "") >= cutoff]
+        # Prune topics older than 30 days that completed all 3 stages
+        t_cut = (routine_date(dt) - datetime.timedelta(days=30)).isoformat()
+        state["topics"] = [
+            tp for tp in state.get("topics", [])
+            if tp.get("studied_on", "") >= t_cut or len(tp.get("done_stages", [])) < 3
+        ]
+        # Prune completed notes older than 7 days
+        n_cut = (routine_date(dt) - datetime.timedelta(days=7)).isoformat()
+        state["notes"] = [
+            n for n in state.get("notes", [])
+            if not n.get("done") or n.get("due_day", "") >= n_cut
+        ]
+        ensure_news_schedule(day)
+        schedule_next_water()
+        schedule_next_phone()
+        save_state()
+        return True
+
+def add_topic(name, dt=None):
+    name = name.strip()
+    if not name:
         return None
+    day = today_key(dt)
+    with LOCK:
+        # Avoid exact duplicate on same day
+        for tp in state["topics"]:
+            if tp["name"].lower() == name.lower() and tp["studied_on"] == day:
+                return tp
+        item = {
+            "id": uuid.uuid4().hex[:6],
+            "name": name[:120],
+            "studied_on": day,
+            "done_stages": [],
+        }
+        state["topics"].append(item)
+        state["topics"] = state["topics"][-150:]
+        save_state()
+        return item
 
-def get_signal(d):
-    if d["ema9"] > d["ema21"] and d["price"] > d["vwap"] and d["vol_ratio"] > 1.25:
-        return "BUY"
-    if d["ema9"] < d["ema21"] and d["price"] < d["vwap"] and d["vol_ratio"] > 1.25:
-        return "SELL"
-    return "NEUTRAL"
+def due_revisions(dt=None):
+    """Returns topics due for 1/3/7 day spaced revision on routine_date(dt)."""
+    today_d = routine_date(dt)
+    due = []
+    with LOCK:
+        for tp in state.get("topics", []):
+            try:
+                sd = datetime.date.fromisoformat(tp["studied_on"])
+            except Exception:
+                continue
+            age = (today_d - sd).days
+            done = tp.get("done_stages", [])
+            for stage in (1, 3, 7):
+                if age >= stage and stage not in done:
+                    due.append({"topic": tp, "stage": stage, "age": age})
+                    break
+    return due
 
-# ================= 6. GROQ AI (normal chat + trading expert) =================
+def sunday_revision_items(dt=None):
+    """All topics studied in the last 7 days + missed tasks from last 6 days."""
+    today_d = routine_date(dt)
+    week_ago = (today_d - datetime.timedelta(days=7)).isoformat()
+    with LOCK:
+        topics = [tp for tp in state.get("topics", []) if tp.get("studied_on", "") >= week_ago]
+        missed_set = []
+        seen = set()
+        for k in sorted(state.get("history", {}).keys()):
+            if k >= week_ago:
+                for m in state["history"][k].get("missed", []):
+                    if m not in seen:
+                        seen.add(m)
+                        missed_set.append(m)
+    return topics, missed_set
+
+def due_notes(dt=None):
+    day = today_key(dt)
+    with LOCK:
+        return [n for n in state.get("notes", []) if not n.get("done") and n.get("due_day", "") <= day]
+
+def pending_tasks():
+    with LOCK:
+        if is_sunday():
+            return []
+        done = state.get("daily_done", {})
+        return [t for t in state.get("tasks", DEFAULT_TASKS) if not done.get(t["id"])]
+
+def done_tasks():
+    with LOCK:
+        done = state.get("daily_done", {})
+        return [t for t in state.get("tasks", DEFAULT_TASKS) if done.get(t["id"])]
+
+def exam_countdown_line(dt=None):
+    with LOCK:
+        ed = state.get("exam_date")
+        ename = state.get("exam_name", "UPPSC")
+    if not ed:
+        return ""
+    try:
+        target = datetime.date.fromisoformat(ed)
+        days = (target - routine_date(dt)).days
+        if days > 0:
+            return f"🎯 <b>{esc(ename)}</b> tak <b>{days} din</b> bache hain"
+        if days == 0:
+            return f"🎯 <b>Aaj {esc(ename)} ka din hai! All the best!</b>"
+    except Exception:
+        pass
+    return ""
+
+# ================= 7. MESSAGE BUILDERS =================
+def build_checklist_msg(header=None):
+    roll_day()
+    if is_sunday():
+        return build_sunday_msg(header or "🔁 <b>SUNDAY = ONLY REVISION DAY</b>")
+
+    with LOCK:
+        tasks = list(state.get("tasks", DEFAULT_TASKS))
+        done_map = dict(state.get("daily_done", {}))
+        streak = state.get("streak", 0)
+        low = state.get("low_mode", False)
+
+    done_cnt = sum(1 for t in tasks if done_map.get(t["id"]))
+    lines = [header or "📋 <b>AAJ KA TASK CHECKLIST</b>"]
+    ex_line = exam_countdown_line()
+    if ex_line:
+        lines.append(ex_line)
+    if low:
+        lines.append("🛟 <i>Rescue Mode ON (minimum targets)</i>")
+    lines.append(f"Progress: <b>{done_cnt}/{len(tasks)} Done</b> | Streak: 🔥 {streak} din")
+    lines.append("─────────────────────")
+    rows = []
+    for t in tasks:
+        ok = bool(done_map.get(t["id"]))
+        mark = "✅" if ok else "⬜"
+        lines.append(f"{mark} {esc(t['label'])}")
+        btn_txt = f"{'✅' if ok else '⬜'} {t['label']}"
+        rows.append([(btn_txt[:42], f"t:{t['id']}")])
+
+    revs = due_revisions()
+    if revs:
+        lines.append("\n🔁 <b>Aaj Revision Due (1-3-7 din):</b>")
+        for r in revs[:6]:
+            tp = r["topic"]
+            lines.append(f"• {esc(tp['name'])} ({r['age']} din pehle)")
+            rows.append([(f"🔁 Revised: {tp['name'][:28]}", f"rev:{tp['id']}:{r['stage']}")])
+
+    if done_cnt == len(tasks):
+        lines.append("\n🎉 <b>Zabardast! Aaj ke saare tasks complete!</b>\n" + random.choice(RAM_LINES))
+    else:
+        lines.append("\n<i>Tick karte hi uska reminder band ho jayega.</i>\n" + random.choice(RAM_LINES))
+
+    rows.append([("⏱️ 45m Focus Start", "sess:start45")])
+    return "\n".join(lines), make_kb(rows)
+
+def build_sunday_msg(header="🔁 <b>SUNDAY = ONLY REVISION DAY</b>"):
+    topics, missed = sunday_revision_items()
+    revs = due_revisions()
+    lines = [
+        header,
+        "Aaj koi naya chapter ya heavy load nahi — <b>sirf pure hafte ka revision!</b>",
+        "─────────────────────",
+    ]
+    rows = []
+    if topics:
+        lines.append("<b>📚 Is hafte padhe Topics / PYQs:</b>")
+        for tp in topics[:12]:
+            lines.append(f"• {esc(tp['name'])} ({tp['studied_on']})")
+        for r in revs[:6]:
+            tp = r["topic"]
+            rows.append([(f"🔁 Revised: {tp['name'][:28]}", f"rev:{tp['id']}:{r['stage']}")])
+    else:
+        lines.append("• Is hafte koi specific topic log nahi hua — apne notes & PYQs revise karo!")
+    if missed:
+        lines.append("\n<b>⚠️ Is hafte jo tasks miss hue:</b>")
+        for m in missed[:8]:
+            lines.append(f"• {esc(m)}")
+    lines.append("\n💧 Paani piyo, 🏃 Exercise karo, 🚫 No Reels — RAM bachao!")
+    rows.append([("⏱️ 45m Revision Start", "sess:start45")])
+    return "\n".join(lines), make_kb(rows)
+
+def build_morning_msg():
+    roll_day()
+    lines = [
+        "🌅 <b>Good Morning! Uth gaye?</b>",
+        "Pehle seedha padhne <b>mat baithna!</b>\n",
+        "1️⃣ <b>1–2 glass paani piyo</b>",
+        "2️⃣ Thoda fresh ho / stretch / halka exercise karo",
+        "3️⃣ <b>🚫 NO Reels / NO Shorts</b> — subah reel dekhoge toh poora din <b>RAM jaayega</b> aur dimag kho jayega!",
+        "4️⃣ Faltu kisi se behas mat karna — <b>RAM bachao</b>.",
+    ]
+    ex_line = exam_countdown_line()
+    if ex_line:
+        lines.append("\n" + ex_line)
+
+    rows = []
+    with LOCK:
+        missed = list(state.get("missed_yesterday", []))
+    if missed:
+        lines.append("\n⚠️ <b>Kal ye miss hue the — fresh hoke pehle inko nipata lena:</b>")
+        for m in missed:
+            lines.append(f"• {esc(m)}")
+
+    notes = due_notes()
+    if notes:
+        lines.append("\n📌 <b>Aaj ke Notes (kal likha tha yaad dilane ke liye):</b>")
+        for n in notes[:6]:
+            lines.append(f"• {esc(n['text'])}")
+            rows.append([(f"✅ Note Done: {n['text'][:28]}", f"note:{n['id']}")])
+
+    revs = due_revisions()
+    if revs:
+        lines.append("\n🔁 <b>Aaj Revise kar lo (1-3-7 din):</b>")
+        for r in revs[:5]:
+            lines.append(f"• {esc(r['topic']['name'])} ({r['age']} din pehle)")
+
+    if is_sunday():
+        lines.append("\n🗓️ <i>Aaj Sunday hai = ONLY Revision Day!</i>")
+
+    rows.insert(0, [("✅ Paani Piya & Fresh, Start!", "am:ready"), ("⏳ 20 min do", "am:wait")])
+    return "\n".join(lines), make_kb(rows)
+
+def build_day_wrap_msg():
+    roll_day()
+    with LOCK:
+        tasks = list(state.get("tasks", DEFAULT_TASKS))
+        done_map = dict(state.get("daily_done", {}))
+        logs = list(state.get("daily_logs", []))
+        streak = state.get("streak", 0)
+        state["awaiting_wrap_log"] = True
+        save_state()
+
+    done_list = [t["label"] for t in tasks if done_map.get(t["id"])]
+    miss_list = [t["label"] for t in tasks if not done_map.get(t["id"])]
+
+    lines = ["🌙 <b>DIN KA HISAB (12:30 AM)</b>"]
+    if is_sunday():
+        lines.append("Sunday Revision Day khatam! Kal fresh week shuru.")
+    else:
+        lines.append(f"Score: <b>{len(done_list)}/{len(tasks)} Done</b> | Streak: 🔥 {streak} din")
+        if done_list:
+            lines.append("\n<b>✅ Aaj hua:</b>\n" + "\n".join(f"• {esc(x)}" for x in done_list))
+        if miss_list:
+            lines.append("\n<b>❌ Miss hua (kal subah 9 baje sabse pehle yaad dilaunga):</b>\n"
+                         + "\n".join(f"• {esc(x)}" for x in miss_list))
+    if logs:
+        lines.append("\n<b>🧾 Aaj ke Study Logs:</b>\n" + "\n".join(f"• {esc(x)}" for x in logs[-8:]))
+
+    lines.append(
+        "\n✍️ <b>Aur kya-kya kiya aaj?</b> 1 line me likh do, main log kar lunga.\n"
+        "<i>(Kal kuch yaad rakhna ho toh likho: \"kal yaad dilana ...\")</i>"
+    )
+    return "\n".join(lines)
+
+def build_week_report():
+    today_d = routine_date()
+    lines = ["📊 <b>WEEKLY HONEST REPORT (Pichhle 7 Din)</b>", "─────────────────────"]
+    total_done = total_all = 0
+    miss_counts = {}
+    days_seen = 0
+    with LOCK:
+        hist = dict(state.get("history", {}))
+        # Include today live
+        tasks = list(state.get("tasks", DEFAULT_TASKS))
+        done_map = dict(state.get("daily_done", {}))
+        today_logs = list(state.get("daily_logs", []))
+        streak = state.get("streak", 0)
+        topics_week = [
+            tp for tp in state.get("topics", [])
+            if tp.get("studied_on", "") >= (today_d - datetime.timedelta(days=6)).isoformat()
+        ]
+
+    for i in range(6, -1, -1):
+        d = (today_d - datetime.timedelta(days=i)).isoformat()
+        wd = (today_d - datetime.timedelta(days=i)).strftime("%a")
+        if i == 0:
+            if is_sunday():
+                lines.append(f"• {wd} (aaj): Sunday Revision Day ({len(today_logs)} logs)")
+            else:
+                dc = sum(1 for t in tasks if done_map.get(t["id"]))
+                lines.append(f"• {wd} (aaj): {dc}/{len(tasks)} done")
+                total_done += dc
+                total_all += len(tasks)
+                days_seen += 1
+            continue
+        h = hist.get(d)
+        if not h:
+            continue
+        if h.get("sunday"):
+            lines.append(f"• {wd} ({d[5:]}): Sunday Revision")
+            continue
+        dc = len(h.get("done", []))
+        tot = h.get("total", len(tasks))
+        lines.append(f"• {wd} ({d[5:]}): {dc}/{tot} done")
+        total_done += dc
+        total_all += tot
+        days_seen += 1
+        for m in h.get("missed", []):
+            miss_counts[m] = miss_counts.get(m, 0) + 1
+
+    pct = (total_done / total_all * 100) if total_all else 0
+    lines.append("─────────────────────")
+    lines.append(f"Completion: <b>{pct:.0f}%</b> ({total_done}/{total_all}) | Streak: 🔥 {streak} din")
+    lines.append(f"Topics/PYQs logged (7 din): <b>{len(topics_week)}</b>")
+    if miss_counts:
+        worst = sorted(miss_counts.items(), key=lambda x: x[1], reverse=True)[:3]
+        lines.append("⚠️ <b>Sabse zyada miss hua:</b> " + ", ".join(f"{esc(k)} ({v}x)" for k, v in worst))
+    lines.append("\nApna kaam karo, apna <b>RAM mat jalao!</b>")
+    return "\n".join(lines)
+
+def build_sleep_gate_msg():
+    return (
+        "🌙 <b>1 baj gaye hain — SO JAO BHAI!</b>\n"
+        "Phone rakh do, dimag aur aankhon ko rest do. Subah 9 baje tak shaant rahunga.\n\n"
+        "<b>Sone ja rahe ho?</b>",
+        make_kb([[("✅ YES, so raha hoon", "sleep:yes"), ("⏰ 15 min aur", "sleep:snooze")]]),
+    )
+
+def build_phone_check_msg():
+    pending = pending_tasks()
+    p_txt = ""
+    if pending:
+        p_txt = "\n\n<b>Abhi baki:</b> " + ", ".join(esc(t["label"]) for t in pending[:4])
+    msg = (
+        "👀 <b>Phone to nahi chala rahe?</b>\n"
+        + random.choice(RAM_LINES)
+        + p_txt
+    )
+    kb = make_kb([
+        [("📚 Padh raha hoon", "phone:ok"), ("📱 Sorry, rakh raha", "phone:caught")],
+        [("☕ 10 min Break", "phone:break")],
+    ])
+    return msg, kb
+
+# ================= 8. WEATHER & NEWS =================
+WMO = {
+    0: "☀️ Saaf aasmaan", 1: "🌤️ Mostly saaf", 2: "⛅ Partly cloudy", 3: "☁️ Badal",
+    45: "🌫️ Kohra", 48: "🌫️ Kohra", 51: "🌦️ Halki phuhar", 53: "🌦️ Phuhar", 55: "🌧️ Tez phuhar",
+    61: "🌧️ Halki barish", 63: "🌧️ Barish", 65: "🌧️ Tez barish", 71: "❄️ Halki barfbari",
+    73: "❄️ Barfbari", 75: "❄️ Tez barfbari", 80: "🌦️ Baarish ke jhonke", 81: "🌧️ Tez jhonke",
+    82: "⛈️ Bahut tez barish", 95: "⛈️ Aandhi-toofan", 96: "⛈️ Toofan + ole", 99: "⛈️ Toofan + ole",
+}
+
+def get_weather(city):
+    try:
+        g = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": city, "count": 1, "language": "en"}, timeout=12,
+        ).json()
+        if not g.get("results"):
+            return f"❌ '{esc(city)}' shehar nahi mila. Spelling check karein."
+        loc = g["results"][0]
+        f = requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": loc["latitude"], "longitude": loc["longitude"],
+                "current": "temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code",
+                "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
+                "timezone": "auto", "forecast_days": 3,
+            },
+            timeout=12,
+        ).json()
+        c, dly = f["current"], f["daily"]
+        lines = [
+            f"🌍 <b>{esc(loc['name'])}, {esc(loc.get('country', ''))}</b>",
+            f"{WMO.get(c['weather_code'], '🌡️')} | 🌡️ {c['temperature_2m']}°C (feels {c['apparent_temperature']}°C)",
+            f"💧 Humidity: {c['relative_humidity_2m']}% | 💨 Hawa: {c['wind_speed_10m']} km/h",
+            "─────────────────────", "<b>Agle 3 din:</b>",
+        ]
+        for i in range(len(dly["time"])):
+            lines.append(
+                f"• {dly['time'][i]}: {dly['temperature_2m_min'][i]}°–{dly['temperature_2m_max'][i]}°C, "
+                f"barish {dly['precipitation_probability_max'][i]}% {WMO.get(dly['weather_code'][i], '')}"
+            )
+        return "\n".join(lines)
+    except Exception as e:
+        return f"⚠️ Weather error: {esc(e)}"
+
+WEATHER_STOP = set("""weather mausam ka ki ke ko aaj kal today tomorrow kaisa kaisi kaise hai hain me mein in of the
+batao bata do de dena temperature barish rain forecast kya hoga hogi kitna kitni abhi ab please plz city bhai
+yaar tell me what is whats how garmi sardi""".split())
+
+def extract_city(text):
+    words = [w for w in re.findall(r"[A-Za-z]+", text) if w.lower() not in WEATHER_STOP]
+    if words:
+        return " ".join(words[:3])
+    with LOCK:
+        return state.get("city", "Delhi")
+
+def fetch_news(count=4):
+    sections, raw = [], []
+    for category, url in NEWS_FEEDS.items():
+        try:
+            feed = feedparser.parse(url)
+            if not feed.entries:
+                continue
+            lines = [f"<b>{esc(category)}</b>"]
+            for i, e in enumerate(feed.entries[:count], start=1):
+                title = e.title.split(" - ")[0].strip()
+                lines.append(f"{i}. {esc(title)}")
+                raw.append(f"[{category}] {title}")
+            sections.append("\n".join(lines))
+        except Exception:
+            continue
+    return sections, raw
+
+def send_news(chat_id=None, label="NEWS UPDATE", summary_only=False):
+    target = chat_id or CHAT_ID
+    if not target:
+        return
+    sections, raw = fetch_news(4)
+    if not raw:
+        send(target, "📰 News abhi fetch nahi hui.")
+        return
+    if summary_only and GROQ_API_KEY:
+        prompt = (
+            "In India, World, Tech/AI aur Current Affairs headlines ka bahut crisp Hinglish mein "
+            "6-7 bullet summary do (UPPSC current affairs ke angle se kaam ki baat highlight karo). "
+            "Stock/share market ki baat bilkul mat karo:\n" + "\n".join(raw[:16])
+        )
+        ans = ask_groq(target, prompt, remember=False)
+        send(target, f"📰 <b>{esc(label)}</b>\n\n{esc(ans)}\n\n<i>Apna kaam karo, scroll mat karo!</i>", html=True)
+    else:
+        send(target, f"📰 <b>{esc(label)}</b>\n\n" + "\n\n".join(sections), html=True)
+
+# ================= 9. GROQ AI (WORK / STUDY COACH) =================
 chat_memory = {}
 
 def system_prompt():
+    pending = [t["label"] for t in pending_tasks()]
+    revs = [r["topic"]["name"] for r in due_revisions()[:5]]
     return (
-        "You are Hermes, a friendly, smart all-purpose AI assistant on Telegram. "
-        "Answer ANY question normally (general knowledge, coding, health, career, study, daily life, etc.) "
-        "like a helpful friend. Reply in the same language the user writes in; default to simple Hinglish. "
-        "You are also an expert in Indian stock markets and algorithmic trading, but only go technical "
-        "when the user asks about markets. Keep answers clear and reasonably short. "
-        "You do NOT have live data inside normal chat: for live prices, weather, news, or sports scores, "
-        "tell the user to use the bot commands (/price, /weather, /news, /score) instead of guessing. "
-        "For trading, never promise profits and remind that it is not financial advice when giving views. "
-        f"Current date/time: {now_ist().strftime('%d %b %Y, %H:%M')} IST."
+        "You are Hermes, the user's personal daily discipline, UPPSC & coding study coach on Telegram. "
+        "Keep ALL talk practical, work/study/life-management focused, and concise in simple Hinglish. "
+        "Remind the user gently-but-firmly about protecting mental RAM ('RAM mat jalao'): no reels/shorts, "
+        "no pointless arguments (faltu behas), drink water, exercise, and finish tasks first. "
+        "Help with UPPSC topics, Maths/Reasoning, PYQs, coding doubts, and planning. "
+        "Never talk about stock market trading or paper trading. "
+        "Do NOT invent live weather/news; tell user to use /weather or /news. "
+        f"Current IST: {now_ist().strftime('%d %b %Y, %H:%M')} | "
+        f"Pending tasks: {', '.join(pending) if pending else 'Sab complete/Sunday'} | "
+        f"Due revisions: {', '.join(revs) if revs else 'None'}."
     )
 
 def ask_groq(chat_id, user_prompt, remember=True):
@@ -374,7 +888,7 @@ def ask_groq(chat_id, user_prompt, remember=True):
         r = requests.post(
             "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"},
-            json={"model": GROQ_MODEL, "messages": messages, "temperature": 0.5},
+            json={"model": GROQ_MODEL, "messages": messages, "temperature": 0.45},
             timeout=40,
         )
         data = r.json()
@@ -390,953 +904,499 @@ def ask_groq(chat_id, user_prompt, remember=True):
     except Exception as e:
         return f"⚠️ Request failed: {e}"
 
-# ================= 7. SCREENER =================
-def run_screener_task(label="DAILY SCAN", chat_id=None):
-    target = chat_id or CHAT_ID
-    if not target:
-        return
-    if not ALERTS_ACTIVE and label != "MANUAL SCAN":
-        return
-    lines = [f"🎯 <b>STOCK SCREENER [{esc(label)}]</b>",
-             f"🕒 {now_ist().strftime('%d-%m-%Y %H:%M')} IST",
-             "─────────────────────"]
+# ================= 10. SESSION, MOVIE GATE, NATURAL INTENT PARSING =================
+def start_session(kind, label, duration_min, add_topic_on_done=False):
+    now_ts = time.time()
     with LOCK:
-        wl = list(state["watchlist"])
-    for sym in wl:
-        d = get_market_data(sym)
-        if not d:
-            lines.append(f"• {esc(sym)}: data nahi mila")
-            continue
-        sig = get_signal(d)
-        icon = {"BUY": "🟢", "SELL": "🔴", "NEUTRAL": "⚪"}[sig]
-        lines.append(
-            f"{icon} <b>{esc(sym)}</b> ₹{d['price']} ({d['change_pct']:+.2f}%)\n"
-            f"   EMA9/21: {d['ema9']}/{d['ema21']} | VWAP: {d['vwap']} | Vol: {d['vol_ratio']}x → <b>{sig}</b>"
+        state["active_session"] = {
+            "kind": kind,
+            "label": label[:100],
+            "start_ts": now_ts,
+            "end_ts": now_ts + duration_min * 60,
+            "min": duration_min,
+            "add_topic": bool(add_topic_on_done),
+        }
+        save_state()
+
+def extract_duration_min(text, default_min=DEFAULT_SESSION_MIN):
+    t = text.lower()
+    m = re.search(r"(\d+)\s*(?:ghante|ghanta|hour|hours|hr|hrs)\b", t)
+    if m:
+        return max(5, min(240, int(m.group(1)) * 60))
+    m = re.search(r"(\d+)\s*(?:min|mins|minute|minutes|m)\b", t)
+    if m:
+        return max(5, min(240, int(m.group(1))))
+    return default_min
+
+def clean_activity_label(text):
+    s = text.strip()
+    patterns = [
+        r"\b(karne|padhne|dekhne|sikhn[ae]|likhne|banana|banane|solve karne|revise karne)\s+(ja|jaa|jara)\s*(raha|rahi|rha|rhi)?\s*(hoon|hu|hun)?\b.*",
+        r"\b(kar|padh|solve|revise|code)\s+(raha|rahi|rha|rhi)\s*(hoon|hu|hun)?\b.*",
+        r"\b(ja|jaa)\s*(raha|rahi|rha|rhi)\s*(hoon|hu|hun)?\b.*",
+        r"\b(\d+\s*(?:min|mins|minute|minutes|ghante|ghanta|hour|hours|hr|hrs))\b",
+        r"\b(bhai|yaar|abhi|main|mai|mein|aaj|thoda)\b",
+    ]
+    for p in patterns:
+        s = re.sub(p, " ", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s+", " ", s).strip(" ,.-:!?")
+    return s[:80] if len(s) >= 2 else "Study Session"
+
+def session_active(now_ts=None):
+    now_ts = now_ts or time.time()
+    with LOCK:
+        s = state.get("active_session")
+        return bool(s and now_ts < s.get("end_ts", 0))
+
+def is_sleep_confirmed(dt=None):
+    with LOCK:
+        return state.get("sleeping_day") == today_key(dt)
+
+def parse_note_text(text):
+    m = re.match(
+        r"^(?:kal|agle din|next day|tomorrow)\s+(?:subah\s+)?(?:mujhe\s+)?(?:yaad\s+dila(?:na|dena|do|o)?|bata(?:na|dena|do)?|remind(?:\s+me)?)\s*[:\-]?\s*(.+)$",
+        text.strip(),
+        flags=re.IGNORECASE,
+    )
+    if m:
+        return m.group(1).strip()
+    m2 = re.search(r"kal\s+yaad\s+dila(?:na|dena|do|o)?\s*[:\-]?\s*(.+)$", text.strip(), flags=re.IGNORECASE)
+    if m2:
+        return m2.group(1).strip()
+    return None
+
+def parse_worry_text(text):
+    m = re.match(r"^(?:worry|tension|overthink|chinta|thought)\s*[:\-]\s*(.+)$", text.strip(), flags=re.IGNORECASE)
+    return m.group(1).strip() if m else None
+
+def is_movie_intent(t):
+    ent_words = ["movie", "film", "cinema", "web series", "webseries", "series", "netflix",
+                 "youtube", "game", "gaming", "bgmi", "cricket match", "match dekh"]
+    go_words = ["dekh", "khel", "lagane", "chala", "watch", "start", "jaa", "ja raha", "ja rha"]
+    return any(w in t for w in ent_words) and any(g in t for g in go_words)
+
+def is_study_session_intent(t):
+    go_phrases = [
+        "karne ja", "karne jaa", "padhne ja", "padhne jaa", "padhne baith", "solve karne",
+        "revise karne", "likhne ja", "kar raha", "kar rha", "padh raha", "padh rha",
+        "start kar raha", "shuru kar raha", "baith raha", "baithne ja", "practice karne",
+    ]
+    topic_words = [
+        "pyq", "paper", "mock", "uppsc", "polity", "history", "geography", "economy",
+        "science", "chapter", "ch-", "ch ", "code", "coding", "python", "js", "maths",
+        "math", "reasoning", "current affairs", "ca", "revision", "revise", "study",
+        "padhai", "padh", "question", "topic", "notes", "mcq", "test", "essay",
+    ]
+    return any(p in t for p in go_phrases) and any(w in t for w in topic_words)
+
+def send_movie_gate(cid, label):
+    pending = pending_tasks()
+    with LOCK:
+        state["pending_movie"] = label[:80]
+        save_state()
+    if pending:
+        plist = "\n".join(f"• {esc(t['label'])}" for t in pending[:8])
+        text = (
+            f"🎬 <b>Ruk bhai!</b> ({esc(label)})\n"
+            f"Abhi aaj ke ye tasks baki hain:\n{plist}\n\n"
+            "<b>Pakka dekhna chahte ho?</b>\n"
+            "<i>Haan bologe toh 2 ghante shaant rahunga, phir wapas yaad dilaunga.</i>"
         )
-    lines.append("─────────────────────")
-    if not is_trading_day():
-        lines.append("ℹ️ Aaj market band hai, ye pichla data hai.")
-    lines.append("⚠️ Sirf paper/educational signal hai, financial advice nahi.")
-    send(target, "\n".join(lines), html=True)
+    else:
+        text = (
+            f"🎬 <b>{esc(label)}</b> — badhiya, aaj ke tasks already done hain!\n"
+            "2 ghante baad reminder chahiye?"
+        )
+    kb = make_kb([
+        [("🎬 Haan, 2 ghante baad yaad dilana", "movie:yes")],
+        [("📚 Nahi, pehle 45 min padh loon", "movie:no")],
+    ])
+    send(cid, text, html=True, reply_markup=kb)
 
-# ================= 8. PAPER TRADING ENGINE (charges + slippage + limits) =================
-def calc_charges(buy_value, sell_value):
-    """Approx Indian intraday charges: brokerage, STT, exchange, SEBI, GST, stamp duty."""
-    brokerage = min(20.0, 0.0003 * buy_value) + min(20.0, 0.0003 * sell_value)
-    stt = 0.00025 * sell_value
-    txn = 0.0000307 * (buy_value + sell_value)
-    sebi = 0.000001 * (buy_value + sell_value)
-    gst = 0.18 * (brokerage + txn + sebi)
-    stamp = 0.00003 * buy_value
-    return round(brokerage + stt + txn + sebi + gst + stamp, 2)
+def route_intent(message):
+    text = message.text.strip()
+    t = text.lower()
+    cid = message.chat.id
+    roll_day()
 
-def entry_fill(side, price):
-    return round(price * (1 + SLIPPAGE), 2) if side == "BUY" else round(price * (1 - SLIPPAGE), 2)
-
-def exit_fill(side, price):
-    return round(price * (1 - SLIPPAGE), 2) if side == "BUY" else round(price * (1 + SLIPPAGE), 2)
-
-def trade_pnl(side, entry, exit_, qty):
-    gross = (exit_ - entry) * qty if side == "BUY" else (entry - exit_) * qty
-    buy_v, sell_v = (entry * qty, exit_ * qty) if side == "BUY" else (exit_ * qty, entry * qty)
-    ch = calc_charges(buy_v, sell_v)
-    return round(gross, 2), ch, round(gross - ch, 2)
-
-def roll_day():
-    today = now_ist().strftime("%Y-%m-%d")
+    # If user is replying to 12:30 AM "aaj kya-kya kiya?" prompt
     with LOCK:
-        if state["day_stats"].get("day") != today:
-            state["day_stats"] = {"day": today, "opened": 0, "pnl": 0.0, "halted": False}
+        awaiting_wrap = state.get("awaiting_wrap_log", False)
+        awaiting_worry = state.get("awaiting_worry_text", False)
+
+    if awaiting_worry:
+        with LOCK:
+            state["worries"].append({"id": uuid.uuid4().hex[:6], "text": text[:300], "day": today_key(), "ts": time.time()})
+            state["awaiting_worry_text"] = False
             save_state()
-
-def open_position(symbol, side, signal_price, qty):
-    entry = entry_fill(side, signal_price)
-    with LOCK:
-        acc = state["account"]
-        blocked = entry * qty
-        if blocked > acc["available_cash"] or symbol in acc["positions"]:
-            return
-        acc["available_cash"] -= blocked
-        target = round(entry * (1 + TARGET_PCT), 2) if side == "BUY" else round(entry * (1 - TARGET_PCT), 2)
-        sl = round(entry * (1 - SL_PCT), 2) if side == "BUY" else round(entry * (1 + SL_PCT), 2)
-        t = now_ist().strftime("%H:%M:%S")
-        acc["positions"][symbol] = {"side": side, "entry_price": entry, "qty": qty, "target": target,
-                                    "sl": sl, "time": t, "day": now_ist().strftime("%Y-%m-%d")}
-        state["day_stats"]["opened"] += 1
-        save_state()
-    notify(
-        f"🟢 <b>[PAPER TRADE: {side}] {esc(symbol)}</b>\n─────────────────────\n"
-        f"• Entry: ₹{entry} (slippage ke saath)\n• Qty: {qty}\n"
-        f"• Target: ₹{target} (1.0%)\n• Stop Loss: ₹{sl} (0.5%)\n• Time: {t} IST"
-    )
-
-def close_position(symbol, raw_price, reason):
-    with LOCK:
-        acc = state["account"]
-        pos = acc["positions"].pop(symbol, None)
-        if not pos:
-            return
-        side, qty, entry = pos["side"], pos["qty"], pos["entry_price"]
-        exit_p = exit_fill(side, raw_price)
-        gross, charges, net = trade_pnl(side, entry, exit_p, qty)
-        acc["available_cash"] += entry * qty + net
-        acc["realized_pnl"] += net
-        acc["charges_total"] = acc.get("charges_total", 0.0) + charges
-        acc["trades_count"] += 1
-        if net > 0:
-            acc["wins"] = acc.get("wins", 0) + 1
-        state["day_stats"]["pnl"] = round(state["day_stats"].get("pnl", 0.0) + net, 2)
-        state["last_exit"][symbol] = time.time()
-        state["trade_history"].append({
-            "symbol": symbol, "side": side, "entry": entry, "exit": exit_p, "qty": qty,
-            "gross": gross, "charges": charges, "pnl": net, "reason": reason,
-            "date": now_ist().strftime("%d-%m %H:%M"), "day": now_ist().strftime("%Y-%m-%d"),
-        })
-        state["trade_history"] = state["trade_history"][-100:]
-        total, day_pnl = acc["realized_pnl"], state["day_stats"]["pnl"]
-        save_state()
-    icon = "💰" if net >= 0 else "🛑"
-    notify(
-        f"{icon} <b>[CLOSED: {esc(symbol)}] ({esc(reason)})</b>\n─────────────────────\n"
-        f"• Entry: ₹{entry} ➔ Exit: ₹{exit_p}\n• Gross: ₹{gross:+.2f} | Charges: ₹{charges:.2f}\n"
-        f"• Net P&L: <b>₹{net:+.2f}</b>\n• Aaj ka P&L: ₹{day_pnl:+.2f}\n• Total Realized: ₹{total:+.2f}"
-    )
-
-def confirm_market_open():
-    """Data se confirm karta hai ki aaj market sach mein khula hai (holiday calendar ka backup)."""
-    global MARKET_CONFIRMED_DATE, AUTO_HOLIDAY_DATE
-    today = now_ist().date().isoformat()
-    if MARKET_CONFIRMED_DATE == today:
+        send(cid, "🧠 Samajh gaya, Worry Time me rakh liya. Ab halka feel karo — 15 min baad yaad dila dunga!")
         return True
-    if AUTO_HOLIDAY_DATE == today:
-        return False
-    d = get_market_data("NIFTY")
-    if d and d["last_date"] == today:
-        MARKET_CONFIRMED_DATE = today
+
+    if awaiting_wrap and not parse_note_text(text) and not t.startswith("/"):
+        with LOCK:
+            state["daily_logs"].append(text[:300])
+            state["awaiting_wrap_log"] = False
+            save_state()
+        send(cid, f"🧾 Log save kar liya: <i>{esc(text[:200])}</i>\nAb 1 baje sone ki taiyari karo — RAM bachao!", html=True)
         return True
-    if d and now_ist().time() >= datetime.time(9, 45):
-        AUTO_HOLIDAY_DATE = today
-        notify("🏖️ Aaj market band lag raha hai (naya data nahi aaya). Trading aaj skip hogi.")
+
+    # 1. Sleep Gate YES reply
+    if now_ist().hour in (1, 2) and not is_sleep_confirmed():
+        if re.search(r"\b(yes|haan|han|ha|so raha|sone ja|good night|gn|ok bye)\b", t):
+            with LOCK:
+                state["sleeping_day"] = today_key()
+                state["active_session"] = None
+                save_state()
+            send(cid, "😴 Good night bhai! Aaj ke saare reminders band. Subah 9 baje milenge!")
+            return True
+
+    # 2. Next-day note ("kal yaad dilana ...")
+    note_txt = parse_note_text(text)
+    if note_txt:
+        due = tomorrow_key()
+        with LOCK:
+            state["notes"].append({"id": uuid.uuid4().hex[:6], "text": note_txt[:250], "due_day": due, "done": False})
+            save_state()
+        send(cid, f"📌 Save kar liya! Kal subah 9:00 AM par sabse pehle yaad dilaunga:\n• <b>{esc(note_txt)}</b>", html=True)
+        return True
+
+    # 3. Park worry / tension for 6 PM Worry Time
+    worry_txt = parse_worry_text(text)
+    if worry_txt:
+        with LOCK:
+            state["worries"].append({"id": uuid.uuid4().hex[:6], "text": worry_txt[:300], "day": today_key(), "ts": time.time()})
+            save_state()
+        send(cid, "🧠 <b>6:00 PM Worry Time</b> ke liye park kar diya!\nAbhi faltu <b>RAM mat jalao</b> — wapas kaam par lag jao.", html=True)
+        return True
+
+    # 4. Movie / Entertainment Gate
+    if is_movie_intent(t):
+        send_movie_gate(cid, text[:60])
+        return True
+
+    # 5. Study / PYQ / Coding active session ("bata ke jaana")
+    if is_study_session_intent(t):
+        dur = extract_duration_min(text, DEFAULT_SESSION_MIN)
+        label = clean_activity_label(text)
+        start_session("study", label, dur, add_topic_on_done=True)
+        send(
+            cid,
+            f"⏱️ Done! <b>{esc(label)}</b> — <b>{dur} min</b> bilkul shaant rahunga.\n"
+            f"{dur} min baad khud puchunga: <i>hua ya nahi?</i>\n"
+            "📵 Phone side rakh do — <b>RAM bachao!</b>",
+            html=True,
+        )
+        return True
+
+    # 6. Morning greeting / fresh check
+    if re.search(r"^(hi|hii|hello|hey|good morning|gm|uth gaya|uth gya)\b", t) and 9 <= now_ist().hour < 12:
+        with LOCK:
+            ready = state.get("morning_ready", False)
+        if not ready:
+            msg, kb = build_morning_msg()
+            send(cid, msg, html=True, reply_markup=kb)
+            return True
+        msg, kb = build_checklist_msg()
+        send(cid, msg, html=True, reply_markup=kb)
+        return True
+
+    # 7. Bot status / uptime
+    if "uptime" in t or (any(w in t for w in ("bot", "hermes")) and any(w in t for w in ("chal", "online", "alive", "zinda", "status", "on hai"))):
+        send(cid, status_text(), html=True)
+        return True
+
+    # 8. Weather
+    if any(w in t for w in ("weather", "mausam", "barish", "temperature", "garmi", "sardi")):
+        send(cid, get_weather(extract_city(text)), html=True)
+        return True
+
+    # 9. News
+    if any(w in t for w in ("news", "khabar", "samachar", "headline")):
+        send_news(cid, label="NEWS SUMMARY", summary_only=("summary" in t or "short" in t))
+        return True
+
+    # 10. Today's tasks / checklist
+    if any(w in t for w in ("aaj ka task", "aaj ke task", "todo", "checklist", "kya kya baki", "kya baki")):
+        msg, kb = build_checklist_msg()
+        send(cid, msg, html=True, reply_markup=kb)
+        return True
+
+    # 11. Revision due
+    if any(w in t for w in ("aaj revise", "revision due", "kya revise", "revise karna")):
+        send_revisions(cid)
+        return True
+
     return False
 
-def trading_loop():
-    time.sleep(15)
-    while True:
-        try:
-            if is_trading_day():
-                roll_day()
-                now = now_ist()
-                t, today = now.time(), now.strftime("%Y-%m-%d")
-                with LOCK:
-                    open_syms = dict(state["account"]["positions"])
-                    wl = list(state["watchlist"])
-
-                # Purane din ki bachi position turant band
-                for sym, pos in open_syms.items():
-                    if pos.get("day") and pos["day"] != today and t >= MARKET_OPEN:
-                        d = get_market_data(sym)
-                        if d and d["fresh"]:
-                            close_position(sym, d["price"], "PREVIOUS DAY CARRY EXIT")
-
-                if t >= SQUARE_OFF and open_syms:
-                    for sym in list(open_syms.keys()):
-                        d = get_market_data(sym)
-                        if d:
-                            close_position(sym, d["price"], "3:15 PM AUTO EXIT")
-
-                elif MARKET_OPEN <= t < SQUARE_OFF and confirm_market_open():
-                    for symbol in wl:
-                        d = get_market_data(symbol)
-                        if not d or not d["fresh"]:
-                            continue
-                        price = d["price"]
-                        with LOCK:
-                            pos = state["account"]["positions"].get(symbol)
-                            npos = len(state["account"]["positions"])
-                            ds = dict(state["day_stats"])
-                            last_exit = state["last_exit"].get(symbol, 0)
-
-                        if pos:
-                            if pos["side"] == "BUY":
-                                if price >= pos["target"]:
-                                    close_position(symbol, price, "TARGET HIT")
-                                elif price <= pos["sl"]:
-                                    close_position(symbol, price, "STOP-LOSS HIT")
-                            else:
-                                if price <= pos["target"]:
-                                    close_position(symbol, price, "TARGET HIT")
-                                elif price >= pos["sl"]:
-                                    close_position(symbol, price, "STOP-LOSS HIT")
-                            continue
-
-                        # ---- naye entry ke risk checks ----
-                        if t >= LAST_ENTRY or npos >= MAX_POSITIONS:
-                            continue
-                        if ds["opened"] >= MAX_TRADES_PER_DAY:
-                            continue
-                        if ds["pnl"] <= -DAILY_MAX_LOSS:
-                            if not ds.get("halted"):
-                                with LOCK:
-                                    state["day_stats"]["halted"] = True
-                                    save_state()
-                                notify(f"🚫 Daily loss limit (₹{DAILY_MAX_LOSS:,.0f}) hit. "
-                                       f"Aaj naye trade band.")
-                            continue
-                        if time.time() - last_exit < COOLDOWN_MIN * 60:
-                            continue
-                        sig = get_signal(d)
-                        if sig in ("BUY", "SELL"):
-                            qty = max(1, int(PER_TRADE_AMOUNT / price))
-                            open_position(symbol, sig, price, qty)
-        except Exception as e:
-            print(f"Trading loop error: {e}")
-        time.sleep(60)
-
-# ================= 9. PRICE ALERTS =================
-def price_alert_loop():
-    time.sleep(20)
-    while True:
-        try:
-            with LOCK:
-                alerts = list(state["price_alerts"])
-            for a in alerts:
-                d = get_market_data(a["symbol"])
-                if not d:
-                    continue
-                hit = (a["direction"] == "above" and d["price"] >= a["price"]) or \
-                      (a["direction"] == "below" and d["price"] <= a["price"])
-                if hit:
-                    with LOCK:
-                        if a in state["price_alerts"]:
-                            state["price_alerts"].remove(a)
-                            save_state()
-                    if CHAT_ID:
-                        send(CHAT_ID, f"🔔 PRICE ALERT: {a['symbol']} ₹{d['price']} "
-                                      f"({a['direction']} ₹{a['price']} hit hua)")
-        except Exception as e:
-            print(f"Alert loop error: {e}")
-        time.sleep(120)
-
-# ================= 10. NEWS =================
-FEEDS = {
-    "📊 Indian Market News": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en",
-    "🇮🇳 India Top News": "https://news.google.com/rss/headlines/section/topic/NATION?hl=en-IN&gl=IN&ceid=IN:en",
-    "🌍 World News": "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-IN&gl=IN&ceid=IN:en",
-}
-
-def fetch_bulletin_news(count=10):
-    sections, raw = [], []
-    for category, url in FEEDS.items():
-        try:
-            feed = feedparser.parse(url)
-            if not feed.entries:
-                sections.append(f"<b>{esc(category)}</b>\nNews abhi nahi mili")
-                continue
-            lines = [f"<b>{esc(category)}</b>"]
-            for i, e in enumerate(feed.entries[:count], start=1):
-                title = e.title.split(" - ")[0].strip()
-                lines.append(f"{i}. {esc(title)}")
-                raw.append(title)
-            sections.append("\n".join(lines))
-        except Exception:
-            sections.append(f"<b>{esc(category)}</b>\nNews fetch error")
-    return sections, raw
-
-def send_news(chat_id=None):
-    target = chat_id or CHAT_ID
-    if not target:
+def send_revisions(cid):
+    revs = due_revisions()
+    if not revs:
+        send(cid, "🔁 Abhi koi 1-3-7 din revision due nahi hai! Topic add karne ke liye likho: <code>/topic Polity FR</code>", html=True)
         return
-    sections, _ = fetch_bulletin_news()
-    send(target, "📰 <b>TAAZA NEWS BULLETIN</b>", html=True)
-    for s in sections:
-        send(target, s, html=True)
-        time.sleep(1)
+    lines = ["🔁 <b>AAJ KA REVISION (1-3-7 Din Rule)</b>", "─────────────────────"]
+    rows = []
+    for r in revs[:10]:
+        tp = r["topic"]
+        lines.append(f"• <b>{esc(tp['name'])}</b> ({r['age']} din pehle — Stage {r['stage']}d)")
+        rows.append([(f"✅ Revised: {tp['name'][:28]}", f"rev:{tp['id']}:{r['stage']}")])
+    send(cid, "\n".join(lines), html=True, reply_markup=make_kb(rows))
 
-# ================= 11. SCHEDULER (IST, restart-safe) =================
-def run_job_once(name, hhmm, fn, trading_only=True, window_min=20):
-    """Job sirf apne time ke window (0-20 min) mein chalta hai, aur din mein ek hi baar."""
+# ================= 11. SCHEDULER LOOP =================
+def run_job_once(name, hhmm, fn, window_min=20):
     now = now_ist()
-    today = now.strftime("%Y-%m-%d")
-    if trading_only and not is_trading_day():
-        return
+    day = today_key(now)
     h, m = map(int, hhmm.split(":"))
-    sched = now.replace(hour=h, minute=m, second=0, microsecond=0)
+    base_d = now.date()
+    sched = now.replace(year=base_d.year, month=base_d.month, day=base_d.day, hour=h, minute=m, second=0, microsecond=0)
     delta = (now - sched).total_seconds() / 60
     with LOCK:
-        done = state["jobs_done"].get(name) == today
+        done = state["jobs_done"].get(name) == day
     if 0 <= delta <= window_min and not done:
         with LOCK:
-            state["jobs_done"][name] = today
+            state["jobs_done"][name] = day
             save_state()
         fn()
 
-def holiday_note():
-    n = now_ist()
-    name = holiday_name(n.date())
-    if n.weekday() < 5 and name:
-        notify(f"🏖️ <b>Aaj NSE holiday hai:</b> {esc(name)}\nMarket band, scan aur paper trading aaj nahi hongi.")
-
-def daily_report():
+def handle_session_expiry(now_ts):
     with LOCK:
-        acc, ds = state["account"], state["day_stats"]
-        text = (f"📈 <b>DAILY REPORT</b>\n─────────────────────\n"
-                f"• Aaj ke trades: {ds.get('opened', 0)}\n• Aaj ka Net P&L: ₹{ds.get('pnl', 0):+,.2f}\n"
-                f"• Total Realized: ₹{acc['realized_pnl']:+,.2f}\n"
-                f"• Total Charges: ₹{acc.get('charges_total', 0):,.2f}\n"
-                f"• Cash: ₹{acc['available_cash']:,.2f}")
-    notify(text)
+        s = state.get("active_session")
+        if not s or now_ts < s.get("end_ts", 0):
+            return
+        state["active_session"] = None
+        save_state()
+
+    kind = s.get("kind")
+    label = s.get("label", "Session")
+    if kind == "study":
+        with LOCK:
+            state["last_ended_session"] = {
+                "label": label[:100],
+                "add_topic": bool(s.get("add_topic")),
+            }
+            save_state()
+        kb = make_kb([
+            [("✅ Ho gaya", "sres:done")],
+            [("⏳ +15 min aur", "sres:more"), ("❌ Nahi hua", "sres:fail")],
+        ])
+        notify(
+            f"⏰ <b>{s.get('min', 45)} min ho gaye!</b>\n"
+            f"<b>{esc(label)}</b> — hua ya nahi?\n\n"
+            "🧘 <i>5 min utho, aankhein door dekho (20-20-20), seedhe baitho, paani piyo.</i>",
+            reply_markup=kb,
+        )
+    elif kind == "movie":
+        pending = pending_tasks()
+        pt = ("Pehla pending task: <b>" + esc(pending[0]["label"]) + "</b>") if pending else "Relax done!"
+        kb = make_kb([[("⏱️ 45 min Focus Start", "sess:start45"), ("📋 Tasks Dikhao", "show:tasks")]])
+        notify(f"🎬 <b>2 ghante ho gaye!</b> Entertainment khatam — wapas track par aao.\n{pt}\n\n{random.choice(RAM_LINES)}", reply_markup=kb)
+    elif kind == "worry":
+        notify("🧠 <b>15 min Worry Time khatam!</b>\nJo sochna tha soch liya — ab dimag reset karo aur wapas fresh mind se kaam par!\n" + random.choice(RAM_LINES))
+    elif kind == "break":
+        notify("☕ <b>10 min break khatam!</b> Wapas kaam par — phone rakh do.\n" + random.choice(RAM_LINES),
+               reply_markup=make_kb([[("⏱️ 45 min Focus Start", "sess:start45")]]))
 
 def scheduler_loop():
     time.sleep(10)
     while True:
         try:
-            if ALERTS_ACTIVE:
-                run_job_once("holiday", "09:00", holiday_note, trading_only=False, window_min=60)
-                run_job_once("morning", "09:00", lambda: run_screener_task("MORNING SCAN"))
-                run_job_once("eod", "15:25", lambda: run_screener_task("EOD SCAN"))
-                run_job_once("report", "15:35", daily_report)
-                with LOCK:
-                    last_news = state.get("last_news", 0)
-                if time.time() - last_news >= 3 * 3600:
+            now = now_ist()
+            now_ts = time.time()
+            roll_day(now)
+
+            # Session expiry fires immediately even close to midnight/1 AM (unless sleeping)
+            if ALERTS_ACTIVE and not is_sleep_confirmed(now):
+                handle_session_expiry(now_ts)
+
+            if not ALERTS_ACTIVE:
+                time.sleep(25)
+                continue
+
+            # 1:00 AM – 2:30 AM Sleep Gate (repeats every 15 min until YES!)
+            if now.hour == 1 or (now.hour == 2 and now.minute <= 30):
+                if not is_sleep_confirmed(now):
                     with LOCK:
-                        state["last_news"] = time.time()
+                        snooze = state.get("sleep_snooze_until", 0)
+                        last_p = state.get("last_sleep_ping", 0)
+                    if now_ts >= snooze and now_ts - last_p >= 15 * 60:
+                        with LOCK:
+                            state["last_sleep_ping"] = now_ts
+                            save_state()
+                        msg, kb = build_sleep_gate_msg()
+                        notify(msg, reply_markup=kb)
+                time.sleep(25)
+                continue
+
+            # Quiet hours: 2:31 AM – 8:59 AM strictly silent
+            if is_quiet_hours(now):
+                time.sleep(30)
+                continue
+
+            # Active user session / movie / worry / break => stay SILENT (except 12:30 wrap / 12:45 wind-down)
+            in_session = session_active(now_ts)
+
+            # ---- 9:00 AM Anti-Reel Morning Kickoff ----
+            def morning_job():
+                msg, kb = build_morning_msg()
+                with LOCK:
+                    state["morning_shown_ts"] = time.time()
+                    save_state()
+                notify(msg, reply_markup=kb)
+
+            run_job_once("morning_start", "09:00", morning_job, window_min=45)
+
+            # Auto-show checklist 20 min after morning kickoff if user didn't click button yet
+            with LOCK:
+                m_ts = state.get("morning_shown_ts", 0)
+                m_ready = state.get("morning_ready", False)
+            if m_ts and not m_ready and now_ts - m_ts >= 20 * 60 and not in_session:
+                with LOCK:
+                    state["morning_ready"] = True
+                    save_state()
+                msg, kb = build_checklist_msg("📋 <b>AB SHURU KARTE HAIN — AAJ KA PLAN</b>")
+                notify(msg, reply_markup=kb)
+
+            # ---- Random Subah & Shaam News (fixed time nahi!) ----
+            with LOCK:
+                ensure_news_schedule(today_key(now))
+                ns = dict(state["news_schedule"])
+            run_job_once("news_am", ns["morning"], lambda: send_news(label="☀️ SUBAH KI NEWS (Random Digest)", summary_only=True), window_min=15)
+            run_job_once("news_pm", ns["evening"], lambda: send_news(label="🌆 SHAAM KI NEWS (Random Digest)", summary_only=True), window_min=15)
+
+            # ---- Every 3 Hours Check-In: 12:00, 15:00, 21:00, 00:00 ----
+            for hh in CHECKIN_HOURS:
+                if not in_session:
+                    label = "🕛 12 PM CHECK — Aaj kya-kya hua?" if hh == 12 else (
+                        "🕒 3 PM CHECK — Aaj kya-kya hua?" if hh == 15 else (
+                        "🕘 9 PM CHECK — Aaj kya-kya hua?" if hh == 21 else
+                        "🕛 12 AM CHECK — Raat ka final push!"
+                    ))
+                    run_job_once(f"chk_{hh}", f"{hh:02d}:00", lambda lb=label: send_checkin(lb), window_min=20)
+
+            # ---- 4:00 PM Khana Reminder ----
+            def meal_job():
+                with LOCK:
+                    if state.get("meal_done"):
+                        return
+                    state["meal_last_ping"] = time.time()
+                    state["meal_pings"] = state.get("meal_pings", 0) + 1
+                    save_state()
+                kb = make_kb([[("✅ Kha liya", "meal:done"), ("⏳ Abhi khane ja raha", "meal:eating")]])
+                notify("🍽️ <b>4 baj gaye — khana khaya ya nahi?</b>\nKhaali pet dimag ka RAM down hota hai!", reply_markup=kb)
+
+            run_job_once("meal_4pm", "16:00", meal_job, window_min=20)
+
+            # Meal follow-up if not confirmed (max 3 pings)
+            with LOCK:
+                m_done = state.get("meal_done", False)
+                m_pings = state.get("meal_pings", 0)
+                m_last = state.get("meal_last_ping", 0)
+                m_snooze = state.get("meal_snooze_until", 0)
+            if 16 <= now.hour < 18 and not m_done and 0 < m_pings < 3 and now_ts >= m_snooze and now_ts - m_last >= 20 * 60:
+                meal_job()
+
+            # ---- 6:00 PM Evening Reset + 15-Min Worry Time ----
+            def reset_6pm_job():
+                with LOCK:
+                    worries = [w["text"] for w in state.get("worries", []) if w.get("day") == today_key(now)]
+                    state["reset_done"] = True
+                    save_state()
+                start_session("worry", "15 min Worry Time", WORRY_MIN)
+                w_txt = ""
+                if worries:
+                    w_txt = "\n\n<b>📌 Din bhar ke parked thoughts:</b>\n" + "\n".join(f"• {esc(x)}" for x in worries)
+                kb = make_kb([
+                    [("✅ Bahar + Exercise Ho Gaya", "t:exercise")],
+                    [("🧠 Worry Likhna Hai", "worry:write")],
+                ])
+                notify(
+                    "🌆 <b>6 BAJ GAYE — EVENING RESET!</b>\n"
+                    "Kitaab band karo! <b>Bahar jao, thoda exercise/walk karo, paani piyo.</b>\n\n"
+                    "🧠 <b>15 min Worry Time SHURU</b> — jo bhi tension ya overthinking hai, "
+                    "sirf abhi 15 min soch lo ya mujhe likh do. Baaki poora din dimag sirf kaam par!"
+                    + w_txt,
+                    reply_markup=kb,
+                )
+
+            run_job_once("reset_6pm", "18:00", reset_6pm_job, window_min=20)
+
+            # ---- Sunday Night Weekly Report (11:30 PM) ----
+            if is_sunday(now):
+                run_job_once("week_report", "23:30", lambda: notify(build_week_report()), window_min=20)
+
+            # ---- 12:30 AM Day Wrap ("Aaj kya-kya kiya?") ----
+            run_job_once("day_wrap", f"{DAY_WRAP_HM[0]:02d}:{DAY_WRAP_HM[1]:02d}",
+                         lambda: notify(build_day_wrap_msg()), window_min=15)
+
+            # ---- 12:45 AM Wind-Down Warning ----
+            run_job_once("wind_down", f"{WIND_DOWN_HM[0]:02d}:{WIND_DOWN_HM[1]:02d}",
+                         lambda: notify("🌙 <b>12:45 AM — Wind-Down!</b>\n15 min me Sleep Gate aayega. Phone side rakhne aur sone ki taiyari karo — <b>RAM bachao!</b>"),
+                         window_min=10)
+
+            # ---- Random Water / Snack & Random Phone Check (only 9:20 AM–12:25 AM, no session) ----
+            mins = minutes_since_midnight(now)
+            allow_random = (mins >= 9 * 60 + 20 or mins <= 25) and not in_session and m_ready
+            if allow_random:
+                with LOCK:
+                    nw = state.get("next_water_ts", 0)
+                    np_ = state.get("next_phone_ts", 0)
+                if nw and now_ts >= nw:
+                    with LOCK:
+                        schedule_next_water(now_ts)
                         save_state()
-                    send_news()
+                    notify(random.choice(WATER_SNACK_LINES))
+                elif np_ and now_ts >= np_:
+                    with LOCK:
+                        schedule_next_phone(now_ts)
+                        save_state()
+                    msg, kb = build_phone_check_msg()
+                    notify(msg, reply_markup=kb)
+
         except Exception as e:
             print(f"Scheduler error: {e}")
-        time.sleep(30)
+        time.sleep(25)
 
-# ================= 12. NIFTY 200 + MARKET REPORT =================
-NIFTY200_FALLBACK = """RELIANCE TCS HDFCBANK ICICIBANK INFY BHARTIARTL SBIN LT ITC HINDUNILVR KOTAKBANK AXISBANK
-BAJFINANCE MARUTI SUNPHARMA ASIANPAINT HCLTECH M&M NTPC TITAN ULTRACEMCO POWERGRID TATAMOTORS TATASTEEL
-ADANIENT ADANIPORTS ONGC COALINDIA JSWSTEEL BAJAJFINSV NESTLEIND WIPRO TECHM INDUSINDBK HINDALCO GRASIM
-CIPLA DRREDDY EICHERMOT APOLLOHOSP BPCL TATACONSUM BRITANNIA HEROMOTOCO DIVISLAB SBILIFE HDFCLIFE BAJAJ-AUTO
-SHRIRAMFIN LTIM ADANIPOWER ADANIGREEN AMBUJACEM BANKBARODA PNB CANBK UNIONBANK IOC GAIL VEDL DLF HAL BEL
-ETERNAL TRENT JIOFIN IRCTC INDIGO PIDILITIND SIEMENS ABB HAVELLS DABUR GODREJCP MARICO COLPAL TORNTPHARM
-LUPIN AUROPHARMA ZYDUSLIFE MAXHEALTH BIOCON MUTHOOTFIN CHOLAFIN PFC RECLTD IRFC SAIL NMDC JINDALSTEL
-TVSMOTOR ASHOKLEY BOSCHLTD MRF BHARATFORG PERSISTENT COFORGE MPHASIS OFSS NAUKRI POLICYBZR ICICIPRULI
-ICICIGI SBICARD BAJAJHLDNG LODHA GODREJPROP OBEROIRLTY PRESTIGE PHOENIXLTD TATAPOWER NHPC SJVN TORNTPOWER
-JSWENERGY INDUSTOWER IDEA YESBANK IDFCFIRSTB FEDERALBNK AUBANK BANDHANBNK MOTHERSON CUMMINSIND POLYCAB
-DIXON VOLTAS PAGEIND BERGEPAINT UPL SRF DEEPAKNTR TATACHEM LICI NYKAA DMART ABCAPITAL LICHSGFIN MANKIND ALKEM""".split()
-
-NIFTY200 = list(NIFTY200_FALLBACK)
-NIFTY200_SOURCE = "built-in list"
-
-def load_nifty200():
-    """NSE se official Nifty 200 list laane ki koshish. Na mile to built-in list use hoti hai."""
-    global NIFTY200, NIFTY200_SOURCE
-    try:
-        h = {"User-Agent": "Mozilla/5.0", "Accept": "*/*"}
-        sess = requests.Session()
-        sess.get("https://www.nseindia.com", headers=h, timeout=10)
-        r = sess.get("https://nsearchives.nseindia.com/content/indices/ind_nifty200list.csv",
-                     headers=h, timeout=20)
-        if r.status_code == 200:
-            rows = list(csv.reader(r.text.splitlines()))[1:]
-            syms = [row[2].strip() for row in rows if len(row) > 2 and row[2].strip()]
-            if len(syms) >= 150:
-                NIFTY200 = syms
-                NIFTY200_SOURCE = "NSE official"
-    except Exception as e:
-        print(f"Nifty200 list error: {e}")
-
-_n200_cache = {"ts": 0, "rows": []}
-
-def nifty200_snapshot():
-    """Saare Nifty 200 stocks ka latest price + day change (5 min cache)."""
-    if time.time() - _n200_cache["ts"] < 300 and _n200_cache["rows"]:
-        return _n200_cache["rows"]
-    rows = []
-    try:
-        syms = list(NIFTY200)
-        tickers = [yf_symbol(x) for x in syms]
-        df = yf.download(tickers, period="5d", interval="1d", group_by="ticker",
-                         threads=True, progress=False, auto_adjust=False)
-        for x, t in zip(syms, tickers):
-            try:
-                c = df[t]["Close"].dropna()
-                if len(c) < 2:
-                    continue
-                price, prev = float(c.iloc[-1]), float(c.iloc[-2])
-                rows.append({"symbol": x, "price": round(price, 2),
-                             "chg": round((price - prev) / prev * 100, 2)})
-            except Exception:
-                continue
-    except Exception as e:
-        print(f"Nifty200 snapshot error: {e}")
-    if rows:
-        _n200_cache.update({"ts": time.time(), "rows": rows})
-    return rows
-
-def market_report(chat_id, top_n=5):
-    hol = holiday_name()
-    status = "🟢 Open" if is_market_hours() else ("🏖️ Holiday: " + hol if hol else "🔴 Closed (last data)")
-    lines = ["🏦 <b>MARKET REPORT</b>",
-             f"🕒 {now_ist().strftime('%d-%m-%Y %H:%M')} IST | Market: {esc(status)}",
-             "─────────────────────"]
-    ai_data = {"indices": {}, "breadth": {}}
-    for name in ["NIFTY", "BANKNIFTY", "SENSEX"]:
-        d = get_market_data(name)
-        if d:
-            arrow = "🟢" if d["change_pct"] >= 0 else "🔴"
-            lines.append(f"{arrow} <b>{name}</b>: {d['price']} ({d['change_pct']:+.2f}%)")
-            ai_data["indices"][name] = {"price": d["price"], "chg%": d["change_pct"],
-                                        "ema9": d["ema9"], "ema21": d["ema21"], "vwap": d["vwap"]}
-    rows = nifty200_snapshot()
-    if rows:
-        adv = sum(1 for r in rows if r["chg"] > 0)
-        dec = sum(1 for r in rows if r["chg"] < 0)
-        srt = sorted(rows, key=lambda r: r["chg"], reverse=True)
-        gain, lose = srt[:top_n], srt[-top_n:][::-1]
-        lines.append("─────────────────────")
-        lines.append(f"📊 <b>Nifty 200 ({len(rows)} stocks)</b>: 🟢 {adv} up | 🔴 {dec} down")
-        lines.append("🚀 <b>Top Gainers</b>")
-        lines += [f"  • {esc(r['symbol'])} ₹{r['price']} ({r['chg']:+.2f}%)" for r in gain]
-        lines.append("📉 <b>Top Losers</b>")
-        lines += [f"  • {esc(r['symbol'])} ₹{r['price']} ({r['chg']:+.2f}%)" for r in lose]
-        ai_data["breadth"] = {"advancing": adv, "declining": dec,
-                              "top_gainers": [(r["symbol"], r["chg"]) for r in gain],
-                              "top_losers": [(r["symbol"], r["chg"]) for r in lose]}
-    else:
-        lines.append("⚠️ Nifty 200 data abhi nahi mila.")
-    send(chat_id, "\n".join(lines), html=True)
-
-    prompt = ("Ye live Indian market data hai. Simple Hinglish mein market ka analysis do: overall mood "
-              "(bullish/bearish/sideways), breadth kya bata rahi hai, kaunse stocks strong/weak, aage kya "
-              "dekhna chahiye, aur risk. Chhota aur clear rakho. Data: " + json.dumps(ai_data))
-    send(chat_id, "🧠 Hermes Analysis:\n\n" + ask_groq(chat_id, prompt, remember=False))
-
-def do_analysis(chat_id, sym):
-    d = get_market_data(sym)
-    if not d:
-        send(chat_id, f"❌ {sym} ka data nahi mila.")
+def send_checkin(label):
+    if is_sunday():
+        msg, kb = build_sunday_msg(label)
+        notify(msg, reply_markup=kb)
         return
-    send(chat_id, (f"📌 {sym}: ₹{d['price']} ({d['change_pct']:+.2f}%) | High/Low {d['day_high']}/{d['day_low']}\n"
-                   f"EMA9/21: {d['ema9']}/{d['ema21']} | VWAP {d['vwap']} | Vol {d['vol_ratio']}x | "
-                   f"Signal: {get_signal(d)}"))
-    prompt = (f"Is real data ka short analysis do (trend, support/resistance idea, risk, kya dekhna chahiye). "
-              f"Financial advice mat do. Data: {json.dumps(d)}")
-    send(chat_id, ask_groq(chat_id, prompt, remember=False))
+    msg, kb = build_checklist_msg(label)
+    notify(msg, reply_markup=kb)
 
-# ================= 13. WEATHER (Open-Meteo, free) =================
-WMO = {0: "☀️ Saaf aasmaan", 1: "🌤️ Mostly saaf", 2: "⛅ Partly cloudy", 3: "☁️ Badal",
-       45: "🌫️ Kohra", 48: "🌫️ Kohra", 51: "🌦️ Halki phuhar", 53: "🌦️ Phuhar", 55: "🌧️ Tez phuhar",
-       61: "🌧️ Halki barish", 63: "🌧️ Barish", 65: "🌧️ Tez barish", 71: "❄️ Halki barfbari",
-       73: "❄️ Barfbari", 75: "❄️ Tez barfbari", 80: "🌦️ Baarish ke jhonke", 81: "🌧️ Tez jhonke",
-       82: "⛈️ Bahut tez barish", 95: "⛈️ Aandhi-toofan", 96: "⛈️ Toofan + ole", 99: "⛈️ Toofan + ole"}
-
-def get_weather(city):
-    try:
-        g = requests.get("https://geocoding-api.open-meteo.com/v1/search",
-                         params={"name": city, "count": 1, "language": "en"}, timeout=12).json()
-        if not g.get("results"):
-            return f"❌ '{esc(city)}' shehar nahi mila. Spelling check karein."
-        loc = g["results"][0]
-        f = requests.get("https://api.open-meteo.com/v1/forecast", params={
-            "latitude": loc["latitude"], "longitude": loc["longitude"],
-            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code",
-            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
-            "timezone": "auto", "forecast_days": 3}, timeout=12).json()
-        c, dly = f["current"], f["daily"]
-        lines = [f"🌍 <b>{esc(loc['name'])}, {esc(loc.get('country', ''))}</b>",
-                 f"{WMO.get(c['weather_code'], '🌡️')} | 🌡️ {c['temperature_2m']}°C "
-                 f"(feels {c['apparent_temperature']}°C)",
-                 f"💧 Humidity: {c['relative_humidity_2m']}% | 💨 Hawa: {c['wind_speed_10m']} km/h",
-                 "─────────────────────", "<b>Agle 3 din:</b>"]
-        for i in range(len(dly["time"])):
-            lines.append(f"• {dly['time'][i]}: {dly['temperature_2m_min'][i]}°–{dly['temperature_2m_max'][i]}°C, "
-                         f"barish chance {dly['precipitation_probability_max'][i]}% "
-                         f"{WMO.get(dly['weather_code'][i], '')}")
-        return "\n".join(lines)
-    except Exception as e:
-        return f"⚠️ Weather fetch error: {esc(e)}"
-
-WEATHER_STOP = set("""weather mausam ka ki ke ko aaj kal today tomorrow kaisa kaisi kaise hai hain me mein in of the
-batao bata do de dena temperature barish rain forecast kya hoga hogi kitna kitni abhi ab please plz city bhai
-yaar tell me what is whats how garmi sardi""".split())
-
-def extract_city(text):
-    words = [w for w in re.findall(r"[A-Za-z]+", text) if w.lower() not in WEATHER_STOP]
-    if words:
-        return " ".join(words[:3])
-    with LOCK:
-        return state.get("city", "Delhi")
-
-# ================= 14. SPORTS: CRICKET + FOOTBALL =================
-SPORT_STOP = set("""cricket football soccer score scores live match matches ka ki ke ko aaj today abhi update updates
-batao bata do de dena kya hai hain hua hui chal raha rahi kaisa kaisi result results status of the in me mein
-please plz bhai yaar tell me what is whats how current now latest game games vs versus v dikhao dikha
-chalu chal""".split())
-
-CRIC_ALIASES = {"ipl": "indian premier league", "wpl": "women's premier league", "bbl": "big bash",
-                "psl": "pakistan super league", "cpl": "caribbean premier league"}
-FB_ALIASES = {"barca": "barcelona", "man utd": "manchester united", "man united": "manchester united",
-              "man city": "manchester city", "spurs": "tottenham", "psg": "paris saint-germain",
-              "atletico": "atletico madrid", "bayern": "bayern munich", "juve": "juventus",
-              "epl": "premier league"}
-
-def sport_query(text, aliases):
-    t = norm(text)
-    for k, v in aliases.items():
-        t = re.sub(rf"\b{re.escape(k)}\b", v, t)
-    toks = [w for w in re.findall(r"[a-z0-9'\.\-]+", t) if w not in SPORT_STOP]
-    return toks
-
-def to_ist_str(iso):
-    try:
-        s = str(iso).replace("Z", "+00:00")
-        dt = datetime.datetime.fromisoformat(s)
-        if dt.tzinfo is None:
-            dt = pytz.utc.localize(dt)
-        return dt.astimezone(IST).strftime("%d-%b %H:%M IST")
-    except Exception:
-        return ""
-
-# ---------- Cricket (ESPNcricinfo) ----------
-CRIC_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                  "Chrome/124.0 Safari/537.36",
-    "Accept": "application/json, text/plain, */*",
-    "Origin": "https://www.espncricinfo.com",
-    "Referer": "https://www.espncricinfo.com/",
-}
-_cric_cache = {"ts": 0, "matches": [], "ok": False}
-
-def parse_cricket_match(m):
-    teams = []
-    for tm in (m.get("teams") or []):
-        team = tm.get("team") or {}
-        name = team.get("longName") or team.get("name") or team.get("abbreviation") or "?"
-        teams.append({"name": name, "abbr": team.get("abbreviation") or "",
-                      "score": tm.get("score") or "", "info": tm.get("scoreInfo") or ""})
-    series = m.get("series") or {}
-    state_ = str(m.get("state") or "").upper()
-    status = str(m.get("status") or "").lower()
-    stage = str(m.get("stage") or "").upper()
-    live = state_ == "LIVE" or stage == "RUNNING" or status == "live"
-    done = state_ == "POST" or stage == "FINISHED" or status in ("result", "complete", "completed")
-    return {
-        "id": m.get("objectId") or m.get("id"),
-        "series": series.get("longName") or series.get("name") or "",
-        "title": m.get("title") or "",
-        "format": m.get("format") or "",
-        "ground": (m.get("ground") or {}).get("name") or "",
-        "status_text": m.get("statusText") or "",
-        "start": m.get("startTime") or "",
-        "teams": teams, "live": live, "done": done and not live,
-    }
-
-def fetch_cricket_matches():
-    if time.time() - _cric_cache["ts"] < 30 and _cric_cache["matches"]:
-        return _cric_cache["matches"], True
-    urls = ["https://hs-consumer-api.espncricinfo.com/v1/pages/matches/current?lang=en&latest=true",
-            "https://hs-consumer-api.espncricinfo.com/v1/pages/matches/live?lang=en"]
-    seen, out, ok = set(), [], False
-    for u in urls:
-        try:
-            r = requests.get(u, headers=CRIC_HEADERS, timeout=15)
-            if r.status_code != 200:
-                continue
-            data = r.json()
-            ms = data.get("matches") or (data.get("content") or {}).get("matches") or []
-            ok = True
-            for m in ms:
-                pm = parse_cricket_match(m)
-                key = pm["id"] or (pm["series"], pm["title"], tuple(t["name"] for t in pm["teams"]))
-                if key in seen:
-                    continue
-                seen.add(key)
-                out.append(pm)
-        except Exception as e:
-            print(f"Cricket fetch error: {e}")
-    if out:
-        _cric_cache.update({"ts": time.time(), "matches": out})
-    return out, ok
-
-def fmt_cricket(m):
-    tag = "🟢 LIVE" if m["live"] else ("✅ Result" if m["done"] else "🕒 Upcoming")
-    head = f"🏏 <b>{esc(m['series'])}</b>" + (f" — {esc(m['title'])}" if m["title"] else "")
-    lines = [head, tag + (f" ({esc(m['format'])})" if m["format"] else "")]
-    if not m["live"] and not m["done"] and m["start"]:
-        st = to_ist_str(m["start"])
-        if st:
-            lines.append(f"  ⏰ {st}")
-    for t in m["teams"]:
-        lines.append(f"  {esc(t['name'])}: <b>{esc(t['score'] or '-')}</b> {esc(t['info'])}".rstrip())
-    if m["status_text"]:
-        lines.append(f"  ℹ️ {esc(m['status_text'])}")
-    if m["ground"]:
-        lines.append(f"  📍 {esc(m['ground'])}")
-    return "\n".join(lines)
-
-def cricket_report(text=""):
-    matches, ok = fetch_cricket_matches()
-    if not matches:
-        return ("🏏 Cricket data abhi nahi mila (source down ya koi match nahi)." if ok else
-                "⚠️ Cricket score source abhi reachable nahi hai. Thodi der baad try karein.")
-    toks = sport_query(text, CRIC_ALIASES)
-    if toks:
-        def hay(m):
-            return norm(" ".join([m["series"], m["title"], m["format"]] +
-                                 [t["name"] + " " + t["abbr"] for t in m["teams"]]))
-        sel = [m for m in matches if all(tk in hay(m) for tk in toks)]
-        if not sel:
-            return f"🏏 '{esc(' '.join(toks))}' ka koi cricket match abhi list mein nahi mila."
-        sel.sort(key=lambda m: (not m["live"], m["done"]))
-        return "\n\n".join(fmt_cricket(m) for m in sel[:6])
-    live = [m for m in matches if m["live"]]
-    if live:
-        return "\n\n".join(fmt_cricket(m) for m in live[:8])
-    done = [m for m in matches if m["done"]][:4]
-    upc = [m for m in matches if not m["live"] and not m["done"]][:3]
-    parts = ["🏏 Abhi koi live match nahi hai."]
-    if done:
-        parts.append("<b>Haal ke results:</b>\n\n" + "\n\n".join(fmt_cricket(m) for m in done))
-    if upc:
-        parts.append("<b>Aane wale match:</b>\n\n" + "\n\n".join(fmt_cricket(m) for m in upc))
-    return "\n\n".join(parts)
-
-# ---------- Football (ESPN public scoreboard) ----------
-FB_LEAGUES = ["eng.1", "esp.1", "ger.1", "ita.1", "fra.1", "uefa.champions", "uefa.europa", "uefa.europa.conf",
-              "eng.2", "eng.fa", "eng.league_cup", "esp.copa_del_rey", "ned.1", "por.1", "tur.1", "sco.1",
-              "bra.1", "arg.1", "usa.1", "mex.1", "ind.1", "sau.1", "fifa.world", "fifa.friendly",
-              "uefa.nations", "uefa.euro", "conmebol.libertadores", "conmebol.america", "concacaf.gold",
-              "afc.asian.cup", "caf.nations", "fifa.worldq.uefa", "fifa.worldq.conmebol", "fifa.worldq.afc",
-              "fifa.cwc", "uefa.super_cup", "ger.2", "ita.2", "fra.2", "esp.2", "bel.1", "aus.1", "jpn.1"]
-_fb_cache = {"ts": 0, "matches": [], "ok": 0}
-
-def parse_espn_events(data, slug):
-    out = []
-    try:
-        lg = ((data.get("leagues") or [{}])[0].get("name")) or slug
-    except Exception:
-        lg = slug
-    for ev in data.get("events") or []:
-        try:
-            comp = (ev.get("competitions") or [{}])[0]
-            comps = comp.get("competitors") or []
-            home = next((c for c in comps if c.get("homeAway") == "home"), comps[0] if comps else None)
-            away = next((c for c in comps if c.get("homeAway") == "away"), comps[1] if len(comps) > 1 else None)
-            if not home or not away:
-                continue
-            st = ev.get("status") or comp.get("status") or {}
-            typ = st.get("type") or {}
-            state_ = typ.get("state", "pre")
-            detail = typ.get("shortDetail") or typ.get("detail") or ""
-            clock = st.get("displayClock") or ""
-            ht = (home.get("team") or {})
-            at = (away.get("team") or {})
-            out.append({
-                "league": lg, "state": state_, "detail": detail, "clock": clock,
-                "home": ht.get("displayName") or ht.get("name") or "?", "home_abbr": ht.get("abbreviation") or "",
-                "away": at.get("displayName") or at.get("name") or "?", "away_abbr": at.get("abbreviation") or "",
-                "hs": home.get("score", "0"), "as": away.get("score", "0"),
-                "date": ev.get("date") or "",
-            })
-        except Exception:
-            continue
-    return out
-
-def fetch_one_league(slug):
-    try:
-        r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard",
-                         params={"limit": 200}, timeout=8)
-        if r.status_code != 200:
-            return None
-        return parse_espn_events(r.json(), slug)
-    except Exception:
-        return None
-
-def fetch_football_matches():
-    if time.time() - _fb_cache["ts"] < 45 and _fb_cache["matches"]:
-        return _fb_cache["matches"], _fb_cache["ok"]
-    allm, okc = [], 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
-        for res in ex.map(fetch_one_league, FB_LEAGUES):
-            if res is not None:
-                okc += 1
-                allm.extend(res)
-    if allm:
-        _fb_cache.update({"ts": time.time(), "matches": allm, "ok": okc})
-    return allm, okc
-
-def fmt_fb_line(m):
-    if m["state"] == "in":
-        return f"🟢 {esc(m['detail'] or m['clock'])}  {esc(m['home'])} <b>{esc(m['hs'])}-{esc(m['as'])}</b> {esc(m['away'])}"
-    if m["state"] == "post":
-        return f"✅ {esc(m['detail'] or 'FT')}  {esc(m['home'])} <b>{esc(m['hs'])}-{esc(m['as'])}</b> {esc(m['away'])}"
-    return f"🕒 {esc(to_ist_str(m['date']))}  {esc(m['home'])} vs {esc(m['away'])}"
-
-def group_fb(matches, limit=25):
-    order = {"in": 0, "pre": 1, "post": 2}
-    matches = sorted(matches, key=lambda m: (order.get(m["state"], 3), m["league"], m["date"]))[:limit]
-    lines, cur = [], None
-    for m in matches:
-        if m["league"] != cur:
-            cur = m["league"]
-            lines.append(f"\n⚽ <b>{esc(cur)}</b>")
-        lines.append(fmt_fb_line(m))
-    return "\n".join(lines).strip()
-
-def football_report(text=""):
-    matches, okc = fetch_football_matches()
-    if not matches:
-        return ("⚽ Aaj koi football match list mein nahi mila." if okc else
-                "⚠️ Football score source abhi reachable nahi hai. Thodi der baad try karein.")
-    toks = sport_query(text, FB_ALIASES)
-    if toks:
-        def hay(m):
-            return norm(" ".join([m["league"], m["home"], m["home_abbr"], m["away"], m["away_abbr"]]))
-        sel = [m for m in matches if all(tk in hay(m) for tk in toks)]
-        if not sel:
-            return f"⚽ '{esc(' '.join(toks))}' ka aaj koi match nahi mila (sirf aaj ke matches dikhte hain)."
-        return group_fb(sel, 15)
-    live = [m for m in matches if m["state"] == "in"]
-    if live:
-        return "🔴 <b>LIVE FOOTBALL</b>\n" + group_fb(live, 30)
-    return "⚽ Abhi koi live match nahi. Aaj ke matches:\n" + group_fb(matches, 25)
-
-def send_sport(chat_id, kind, text=""):
-    if kind == "cricket":
-        send(chat_id, cricket_report(text), html=True)
-    elif kind == "football":
-        send(chat_id, football_report(text), html=True)
-    else:
-        toks = sport_query(text, {**CRIC_ALIASES, **FB_ALIASES})
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
-            fc = ex.submit(cricket_report, text)
-            ff = ex.submit(football_report, text)
-            c_txt, f_txt = fc.result(), ff.result()
-        if toks:
-            hits = [x for x in (c_txt, f_txt) if not x.startswith(("🏏 '", "⚽ '", "⚠️"))]
-            send(chat_id, "\n\n".join(hits) if hits else
-                 f"❌ '{esc(' '.join(toks))}' ka koi cricket ya football match abhi nahi mila.", html=True)
-        else:
-            send(chat_id, c_txt, html=True)
-            send(chat_id, f_txt, html=True)
-
-# ================= 15. BACKTEST =================
-def backtest_symbol(symbol):
-    df = yf.Ticker(yf_symbol(symbol)).history(period="1mo", interval="5m")
-    if df is None or df.empty:
-        return None
-    df = df.dropna(subset=["Close"])
-    if len(df) < 60:
-        return None
-    if df.index.tz is not None:
-        df.index = df.index.tz_convert(IST)
-    df = df.copy()
-    df["ema9"] = df["Close"].ewm(span=9, adjust=False).mean()
-    df["ema21"] = df["Close"].ewm(span=21, adjust=False).mean()
-    df["day"] = df.index.date
-    df["pv"] = (df["High"] + df["Low"] + df["Close"]) / 3 * df["Volume"]
-    cum_pv = df.groupby("day")["pv"].cumsum()
-    cum_v = df.groupby("day")["Volume"].cumsum().replace(0, float("nan"))
-    df["vwap"] = (cum_pv / cum_v).fillna(df["Close"])
-    avgv = df["Volume"].rolling(20).mean().shift(1)
-    df["volr"] = (df["Volume"] / avgv).replace([float("inf"), -float("inf")], float("nan")).fillna(1.0)
-
-    rows = list(zip(df.index, df["Close"], df["ema9"], df["ema21"], df["vwap"], df["volr"]))
-    pos, last_exit_i = None, -999
-    trades, day_pnl, day_cnt = [], {}, {}
-    cooldown_candles = max(1, COOLDOWN_MIN // 5)
-
-    def finish(p, c, ts):
-        ex = exit_fill(p["side"], c)
-        gross, ch, net = trade_pnl(p["side"], p["entry"], ex, p["qty"])
-        trades.append({"net": net, "gross": gross, "charges": ch})
-        day_pnl[p["day"]] = day_pnl.get(p["day"], 0.0) + net
-
-    for i, (ts, c, e9, e21, vw, vr) in enumerate(rows):
-        tm, day = ts.time(), ts.date()
-        if pos:
-            reason = None
-            if pos["side"] == "BUY":
-                reason = "T" if c >= pos["target"] else ("SL" if c <= pos["sl"] else None)
-            else:
-                reason = "T" if c <= pos["target"] else ("SL" if c >= pos["sl"] else None)
-            if reason is None and (tm >= SQUARE_OFF or day != pos["day"]):
-                reason = "EOD"
-            if reason:
-                finish(pos, c, ts)
-                pos, last_exit_i = None, i
-            continue
-        if not (MARKET_OPEN <= tm < LAST_ENTRY) or i - last_exit_i < cooldown_candles:
-            continue
-        if day_cnt.get(day, 0) >= MAX_TRADES_PER_DAY or day_pnl.get(day, 0.0) <= -DAILY_MAX_LOSS:
-            continue
-        sig = None
-        if e9 > e21 and c > vw and vr > 1.25:
-            sig = "BUY"
-        elif e9 < e21 and c < vw and vr > 1.25:
-            sig = "SELL"
-        if sig:
-            entry = entry_fill(sig, c)
-            qty = max(1, int(PER_TRADE_AMOUNT / c))
-            tgt = entry * (1 + TARGET_PCT) if sig == "BUY" else entry * (1 - TARGET_PCT)
-            slv = entry * (1 - SL_PCT) if sig == "BUY" else entry * (1 + SL_PCT)
-            pos = {"side": sig, "entry": entry, "qty": qty, "target": tgt, "sl": slv, "day": day}
-            day_cnt[day] = day_cnt.get(day, 0) + 1
-    if pos:
-        finish(pos, rows[-1][1], rows[-1][0])
-
-    n = len(trades)
-    wins = [t for t in trades if t["net"] > 0]
-    losses = [t for t in trades if t["net"] <= 0]
-    cum, peak, mdd = 0.0, 0.0, 0.0
-    for t in trades:
-        cum += t["net"]
-        peak = max(peak, cum)
-        mdd = max(mdd, peak - cum)
-    return {
-        "symbol": symbol.upper(), "days": len(set(df["day"])), "trades": n, "wins": len(wins),
-        "win_rate": (len(wins) / n * 100) if n else 0.0,
-        "net": round(sum(t["net"] for t in trades), 2),
-        "gross": round(sum(t["gross"] for t in trades), 2),
-        "charges": round(sum(t["charges"] for t in trades), 2),
-        "avg_win": round(sum(t["net"] for t in wins) / len(wins), 2) if wins else 0.0,
-        "avg_loss": round(sum(t["net"] for t in losses) / len(losses), 2) if losses else 0.0,
-        "max_dd": round(mdd, 2),
-    }
-
-def backtest_text(results):
-    lines = ["🧪 <b>BACKTEST (pichhle ~1 mahine, 5-min candles)</b>",
-             "Charges + slippage shamil. Sirf history hai, future ki guarantee nahi.",
-             "─────────────────────"]
-    tot_net = tot_tr = tot_w = 0
-    for r in results:
-        lines.append(f"• <b>{esc(r['symbol'])}</b>: {r['trades']} trades | Win {r['win_rate']:.0f}% | "
-                     f"Net ₹{r['net']:+,.0f} | MaxDD ₹{r['max_dd']:,.0f}")
-        tot_net += r["net"]
-        tot_tr += r["trades"]
-        tot_w += r["wins"]
-    if len(results) > 1:
-        wr = tot_w / tot_tr * 100 if tot_tr else 0
-        lines.append("─────────────────────")
-        lines.append(f"📊 <b>Total:</b> {tot_tr} trades | Win {wr:.0f}% | Net ₹{tot_net:+,.0f}")
-    if len(results) == 1:
-        r = results[0]
-        lines.append(f"Gross ₹{r['gross']:+,.0f} | Charges ₹{r['charges']:,.0f}")
-        lines.append(f"Avg win ₹{r['avg_win']:+,.0f} | Avg loss ₹{r['avg_loss']:+,.0f} | Din: {r['days']}")
-    lines.append("💡 Net negative ho to strategy paper pe bhi kamzor hai, asli paise mat lagayein.")
-    return "\n".join(lines)
-
-# ================= 16. STATUS TEXT =================
+# ================= 12. STATUS TEXT =================
 def status_text():
-    n = now_ist()
     up, hrs = fmt_uptime()
+    roll_day()
     with LOCK:
-        npos = len(state["account"]["positions"])
-        nwl = len(state["watchlist"])
-        nal = len(state["price_alerts"])
-        ds = dict(state["day_stats"])
-    hol = holiday_name()
-    market = "🟢 Open" if is_market_hours() else (f"🏖️ Holiday ({hol})" if hol else "🔴 Closed")
-    txt = ("🟢 <b>BOT ONLINE HAI ✅</b>\n─────────────────────\n"
-           f"⏱️ <b>Chal raha hai:</b> {up} (~{hrs:.1f} ghante)\n"
-           f"🚀 <b>Start hua:</b> {START_TIME.strftime('%d-%b %H:%M')} IST\n"
-           f"🕒 <b>Abhi IST:</b> {n.strftime('%H:%M:%S')}\n"
-           f"🏦 <b>Market:</b> {esc(market)}\n"
-           f"🔔 <b>Auto-Alerts:</b> {'🟢 Active' if ALERTS_ACTIVE else '🔴 Paused'}\n"
-           f"🧠 <b>AI:</b> {esc(GROQ_MODEL)} ({'key set ✅' if GROQ_API_KEY else 'key missing ❌'})\n"
-           f"📡 <b>Data:</b> Yahoo Finance | Nifty200: {len(NIFTY200)} ({esc(NIFTY200_SOURCE)})\n"
-           f"💾 <b>Save:</b> {esc(PERSIST_MODE)}\n"
-           f"💼 Positions: {npos} | 👀 Watchlist: {nwl} | 🔔 Alerts: {nal}\n"
-           f"📅 Aaj: {ds.get('opened', 0)} trades | Net P&L ₹{ds.get('pnl', 0):+,.2f}")
+        tasks = state.get("tasks", DEFAULT_TASKS)
+        done_cnt = sum(1 for t in tasks if state.get("daily_done", {}).get(t["id"]))
+        ns = dict(state.get("news_schedule", {}))
+        sess = state.get("active_session")
+        streak = state.get("streak", 0)
+        notes_cnt = len(due_notes())
+        revs_cnt = len(due_revisions())
+    sess_txt = "Koi nahi"
+    if sess and time.time() < sess.get("end_ts", 0):
+        left = int((sess["end_ts"] - time.time()) // 60) + 1
+        sess_txt = f"{sess['label']} ({left} min baki)"
+    lines = [
+        "🟢 <b>HERMES ONLINE HAI ✅</b>",
+        "─────────────────────",
+        f"⏱️ Uptime: {up} (~{hrs:.1f} ghante)",
+        f"🕒 Abhi IST: {now_ist().strftime('%d-%b %H:%M:%S')}",
+        f"🔔 Auto Reminders: {'🟢 Active' if ALERTS_ACTIVE else '🔴 Paused'}",
+        f"📋 Aaj: <b>{done_cnt}/{len(tasks)} Done</b> | Streak: 🔥 {streak} din",
+        f"⏱️ Active Session: {esc(sess_txt)}",
+        f"🔁 Revision Due: {revs_cnt} | 📌 Pending Notes: {notes_cnt}",
+        f"📰 Aaj ki Random News: Subah {ns.get('morning', '?')} | Shaam {ns.get('evening', '?')}",
+        f"🧠 AI: {esc(GROQ_MODEL)} ({'set ✅' if GROQ_API_KEY else 'missing ❌'})",
+        f"💾 Save: {esc(PERSIST_MODE)}",
+    ]
     if DOWNTIME_NOTE:
-        txt += "\n" + esc(DOWNTIME_NOTE)
-    return txt
-
-def holidays_text():
-    today = now_ist().date().isoformat()
-    upcoming = [(d, n) for d, n in sorted(NSE_HOLIDAYS.items()) if d >= today]
-    with LOCK:
-        extras = [d for d in state.get("extra_holidays", []) if d >= today]
-    lines = ["🏖️ <b>Aane wali NSE holidays</b>"]
-    lines += [f"• {d} — {esc(n)}" for d, n in upcoming[:8]] or ["• (2026 ki koi aur nahi bachi)"]
-    if extras:
-        lines.append("<b>Aapki jodi hui:</b> " + ", ".join(extras))
-    lines.append("Weekend pe market waise bhi band rehta hai.")
+        lines.append(esc(DOWNTIME_NOTE))
     return "\n".join(lines)
 
-# ================= 17. SMART ROUTING (normal text se sab kuch) =================
-def has_any(t, words):
-    return any(w in t for w in words)
-
-CRICKET_WORDS = ["cricket", "ipl", "t20", "odi", "test match", "bbl", "psl", "wpl", "cpl", "ashes", "bcci"]
-FOOTBALL_WORDS = ["football", "soccer", "premier league", "la liga", "bundesliga", "serie a", "ligue 1",
-                  "champions league", "uefa", "fifa", "europa league", "isl "]
-MARKET_PHRASES = ["nifty 200", "nifty200", "market kaisa", "market kaisi", "market ka", "market today",
-                  "aaj market", "market analysis", "market report", "market update", "market ke bare",
-                  "market ke baare", "market khula", "market status", "stock market", "share bazaar",
-                  "share market", "bazaar", "bazar", "sensex", "nifty", "banknifty", "bank nifty",
-                  "gainer", "loser"]
-
-def route_intent(message):
-    """True return karta hai agar message ko koi feature handle kar chuka."""
-    text = message.text.strip()
-    t = text.lower()
-    cid = message.chat.id
-
-    # 1. Bot status / uptime
-    if "uptime" in t or (has_any(t, ["bot", "hermes"]) and
-                         has_any(t, ["chal", "start", "online", "alive", "zinda", "run", "ghante", "hours",
-                                     "kitne der", "status", "band", "on hai"])):
-        send(cid, status_text(), html=True)
-        return True
-
-    # 2. Weather
-    if has_any(t, ["weather", "mausam", "barish", "temperature", "garmi", "sardi"]):
-        send(cid, get_weather(extract_city(text)), html=True)
-        return True
-
-    # 3. News
-    if has_any(t, ["news", "khabar", "samachar", "headline"]):
-        if has_any(t, ["summary", "analysis", "samjha", "asar"]):
-            _, raw = fetch_bulletin_news(8)
-            send(cid, ask_groq(cid, "In headlines ka simple Hinglish mein 6-8 bullet summary do aur "
-                                    "market par asar batao:\n" + "\n".join(raw), remember=False))
-        else:
-            send_news(cid)
-        return True
-
-    # 4. Sports (cricket / football)
-    is_cric = has_any(t, CRICKET_WORDS)
-    is_fb = has_any(t, FOOTBALL_WORDS)
-    generic_score = "score" in t or (has_any(t, ["match", "matches"]) and
-                                     has_any(t, ["live", "aaj", "today", "kaisa", "update", "result", "chal"]))
-    if is_cric or is_fb or generic_score:
-        if is_cric and not is_fb:
-            send_sport(cid, "cricket", text)
-        elif is_fb and not is_cric:
-            send_sport(cid, "football", text)
-        else:
-            send_sport(cid, "both", text)
-        return True
-
-    # 5. Holiday
-    if has_any(t, ["holiday", "chhutti", "chutti"]):
-        send(cid, holidays_text(), html=True)
-        return True
-
-    # 6. Specific stock / index analysis
-    n200 = set(NIFTY200)
-    tokens = re.findall(r"[A-Za-z&\-]+", text.upper())
-    matched = [x for x in tokens if x in n200 or x in ("NIFTY", "BANKNIFTY", "SENSEX")]
-    stock_words = ["price", "analysis", "analyze", "analyse", "stock", "share", "bhav", "rate", "kaisa",
-                   "kaisi", "technical", "view", "target", "buy", "sell", "chart"]
-    if matched and has_any(t, stock_words) and not has_any(t, ["nifty 200", "nifty200"]):
-        do_analysis(cid, matched[0])
-        return True
-
-    # 7. Market / Nifty 200 overview
-    if has_any(t, MARKET_PHRASES) or ("market" in t and len(t.split()) <= 4):
-        market_report(cid)
-        return True
-
-    return False
-
-# ================= 18. TELEGRAM COMMANDS =================
+# ================= 13. TELEGRAM CALLBACKS & COMMANDS =================
 def owner_only(func):
     @functools.wraps(func)
     def wrapper(message):
@@ -1348,7 +1408,7 @@ def owner_only(func):
         except Exception as e:
             print(f"Handler error in {func.__name__}: {e}")
             try:
-                bot.reply_to(message, f"⚠️ Kuch gadbad hui: {e}")
+                bot.reply_to(message, f"⚠️ Gadbad hui: {e}")
             except Exception:
                 pass
     return wrapper
@@ -1357,369 +1417,498 @@ def arg_of(message):
     parts = message.text.split(maxsplit=1)
     return parts[1].strip() if len(parts) > 1 else ""
 
-@bot.message_handler(commands=['myid'])
-def my_id(message):
-    bot.reply_to(message, f"Aapka Chat ID: {message.chat.id}\n"
-                          f"Isko Render mein TELEGRAM_CHAT_ID ki tarah daal dein.")
-
-@bot.message_handler(commands=['start', 'help'])
-@owner_only
-def send_welcome(message):
-    bot.reply_to(message, (
-        "⚡ <b>Hermes All-in-One Bot</b>\n\n"
-        "<b>💬 Chat:</b> Koi bhi sawaal seedha likhein. <code>/clear</code> - memory reset\n\n"
-        "<b>📈 Market:</b>\n"
-        "<code>/price TCS</code>, <code>/analyze TCS</code>, <code>/scan</code>\n"
-        "<code>/market</code>, <code>/nifty200</code>\n"
-        "<code>/watchlist</code>, <code>/add SYM</code>, <code>/remove SYM</code>\n"
-        "<code>/alert TCS above 4300</code>, <code>/alerts</code>, <code>/delalerts</code>\n"
-        "<code>/holidays</code>, <code>/addholiday 2026-12-31</code>\n\n"
-        "<b>💼 Paper Trading:</b>\n"
-        "<code>/positions</code>, <code>/ledger</code>, <code>/trades</code>\n"
-        "<code>/backtest</code> ya <code>/backtest TCS</code> - strategy test\n"
-        "<code>/resetaccount</code>\n\n"
-        "<b>🏏⚽ Sports:</b>\n"
-        "<code>/score</code>, <code>/cricket</code>, <code>/cricket India</code>, "
-        "<code>/football</code>, <code>/football Real Madrid</code>\n\n"
-        "<b>🌦️ Extra:</b> <code>/weather Mumbai</code>, <code>/setcity Delhi</code>, <code>/news</code>, "
-        "<code>/summary</code>\n\n"
-        "<b>⚙️ System:</b> <code>/status</code> (bot on/uptime), <code>/pause</code>, "
-        "<code>/resume</code>, <code>/myid</code>\n\n"
-        "💡 Commands ki zaroorat nahi, seedha likhein: <i>\"bot chal raha hai?\"</i>, "
-        "<i>\"Mumbai ka mausam\"</i>, <i>\"market kaisa hai\"</i>, <i>\"TCS analysis\"</i>, "
-        "<i>\"news\"</i>, <i>\"IPL score\"</i>, <i>\"Barcelona match\"</i>"
-    ), parse_mode="HTML")
-
-@bot.message_handler(commands=['scan'])
-@owner_only
-def manual_scan(message):
-    bot.send_chat_action(message.chat.id, 'typing')
-    run_screener_task("MANUAL SCAN", chat_id=message.chat.id)
-
-@bot.message_handler(commands=['price'])
-@owner_only
-def price_cmd(message):
-    sym = arg_of(message).upper().split()[0] if arg_of(message) else ""
-    if not sym:
-        bot.reply_to(message, "Use: /price TCS")
-        return
-    bot.send_chat_action(message.chat.id, 'typing')
-    d = get_market_data(sym)
-    if not d:
-        bot.reply_to(message, f"❌ {sym} ka data nahi mila. Symbol check karein.")
-        return
-    stale = "" if d["fresh"] else "\n⚠️ Market band hai, last available data dikha raha hoon."
-    bot.reply_to(message, (
-        f"📌 <b>{esc(sym)}</b>: ₹{d['price']} ({d['change_pct']:+.2f}%)\n"
-        f"High/Low: {d['day_high']} / {d['day_low']}\n"
-        f"EMA9/21: {d['ema9']} / {d['ema21']}\nVWAP: {d['vwap']}\n"
-        f"Volume ratio: {d['vol_ratio']}x\nSignal: <b>{get_signal(d)}</b>\n"
-        f"Last candle: {d['last_candle']}{stale}"
-    ), parse_mode="HTML")
-
-@bot.message_handler(commands=['analyze'])
-@owner_only
-def analyze_cmd(message):
-    a = arg_of(message)
-    if not a:
-        bot.reply_to(message, "Use: /analyze TCS")
-        return
-    bot.send_chat_action(message.chat.id, 'typing')
-    do_analysis(message.chat.id, a.upper().split()[0])
-
-@bot.message_handler(commands=['watchlist'])
-@owner_only
-def watchlist_cmd(message):
-    with LOCK:
-        wl = ", ".join(state["watchlist"])
-    bot.reply_to(message, f"👀 Watchlist: {wl}")
-
-@bot.message_handler(commands=['add'])
-@owner_only
-def add_cmd(message):
-    a = arg_of(message)
-    if not a:
-        bot.reply_to(message, "Use: /add SBIN")
-        return
-    sym = a.upper().split()[0]
-    if not get_market_data(sym):
-        bot.reply_to(message, f"❌ {sym} valid nahi lag raha.")
-        return
-    with LOCK:
-        if sym not in state["watchlist"]:
-            state["watchlist"].append(sym)
-            save_state()
-    bot.reply_to(message, f"✅ {sym} watchlist mein add ho gaya.")
-
-@bot.message_handler(commands=['remove'])
-@owner_only
-def remove_cmd(message):
-    a = arg_of(message)
-    if not a:
-        bot.reply_to(message, "Use: /remove SBIN")
-        return
-    sym = a.upper().split()[0]
-    with LOCK:
-        if sym in state["watchlist"]:
-            state["watchlist"].remove(sym)
-            save_state()
-            bot.reply_to(message, f"🗑️ {sym} hata diya.")
-        else:
-            bot.reply_to(message, "Ye watchlist mein nahi hai.")
-
-@bot.message_handler(commands=['alert'])
-@owner_only
-def alert_cmd(message):
-    parts = message.text.split()
-    try:
-        sym, direction, price = parts[1].upper(), parts[2].lower(), float(parts[3])
-        assert direction in ("above", "below")
-    except Exception:
-        bot.reply_to(message, "Use: /alert TCS above 4300  ya  /alert TCS below 4100")
-        return
-    with LOCK:
-        state["price_alerts"].append({"symbol": sym, "direction": direction, "price": price})
-        save_state()
-    bot.reply_to(message, f"🔔 Alert set: {sym} {direction} ₹{price}")
-
-@bot.message_handler(commands=['alerts'])
-@owner_only
-def alerts_cmd(message):
-    with LOCK:
-        al = state["price_alerts"]
-        txt = "\n".join(f"• {a['symbol']} {a['direction']} ₹{a['price']}" for a in al) or "Koi alert nahi."
-    bot.reply_to(message, "🔔 Price Alerts:\n" + txt)
-
-@bot.message_handler(commands=['delalerts'])
-@owner_only
-def delalerts_cmd(message):
-    with LOCK:
-        state["price_alerts"] = []
-        save_state()
-    bot.reply_to(message, "🗑️ Saare price alerts hata diye.")
-
-@bot.message_handler(commands=['positions'])
-@owner_only
-def show_positions(message):
-    with LOCK:
-        pos = dict(state["account"]["positions"])
-    if not pos:
-        bot.reply_to(message, "ℹ️ Abhi koi open position nahi hai.")
-        return
-    lines = ["📌 <b>ACTIVE POSITIONS</b>\n"]
-    for sym, p in pos.items():
-        d = get_market_data(sym)
-        live = ""
-        if d:
-            pnl = (d["price"] - p["entry_price"]) * p["qty"] * (1 if p["side"] == "BUY" else -1)
-            live = f"\n  Live: ₹{d['price']} | Gross P&L: ₹{pnl:+.2f}"
-        lines.append(f"• <b>{esc(sym)}</b> ({p['side']}) Qty {p['qty']}\n"
-                     f"  Entry: ₹{p['entry_price']} | Target: ₹{p['target']} | SL: ₹{p['sl']}{live}\n")
-    send(message.chat.id, "\n".join(lines), html=True)
-
-@bot.message_handler(commands=['ledger'])
-@owner_only
-def show_ledger(message):
-    with LOCK:
-        a, ds = state["account"], state["day_stats"]
-        wr = (a.get("wins", 0) / a["trades_count"] * 100) if a["trades_count"] else 0
-        msg = ("📊 <b>PAPER TRADING LEDGER</b>\n─────────────────────\n"
-               f"• Capital: ₹{a['capital']:,.2f}\n• Available Cash: ₹{a['available_cash']:,.2f}\n"
-               f"• Trades: {a['trades_count']} (Win rate: {wr:.0f}%)\n"
-               f"• Net Realized P&L: <b>₹{a['realized_pnl']:+,.2f}</b>\n"
-               f"• Total Charges: ₹{a.get('charges_total', 0):,.2f}\n"
-               f"• Open Positions: {len(a['positions'])}\n"
-               f"─────────────────────\n"
-               f"📅 Aaj: {ds.get('opened', 0)} trades | P&L ₹{ds.get('pnl', 0):+,.2f}\n"
-               f"🛡️ Risk: daily loss limit ₹{DAILY_MAX_LOSS:,.0f}, max {MAX_TRADES_PER_DAY} trades/din, "
-               f"{MAX_POSITIONS} positions")
-    bot.reply_to(message, msg, parse_mode="HTML")
-
-@bot.message_handler(commands=['trades'])
-@owner_only
-def trades_cmd(message):
-    with LOCK:
-        h = state["trade_history"][-10:]
-    if not h:
-        bot.reply_to(message, "Abhi tak koi closed trade nahi.")
-        return
-    lines = ["🧾 Last trades (net, charges ke baad):"] + [
-        f"• {t['date']} {t['symbol']} {t['side']} ₹{t['entry']}→₹{t['exit']} Net ₹{t['pnl']:+.2f}" for t in h]
-    bot.reply_to(message, "\n".join(lines))
-
-@bot.message_handler(commands=['resetaccount'])
-@owner_only
-def reset_account(message):
-    with LOCK:
-        state["account"] = copy.deepcopy(DEFAULT_STATE["account"])
-        state["trade_history"] = []
-        state["last_exit"] = {}
-        state["day_stats"] = copy.deepcopy(DEFAULT_STATE["day_stats"])
-        save_state()
-    bot.reply_to(message, "♻️ Virtual account reset ho gaya (₹1,00,000).")
-
-@bot.message_handler(commands=['backtest'])
-@owner_only
-def backtest_cmd(message):
-    a = arg_of(message)
-    syms = [a.upper().split()[0]] if a else None
-    if syms is None:
-        with LOCK:
-            syms = list(state["watchlist"])[:5]
-    bot.reply_to(message, f"🧪 Backtest chal raha hai ({', '.join(syms)})... thoda time lagega.")
-    bot.send_chat_action(message.chat.id, 'typing')
-    results = []
-    for s in syms:
-        try:
-            r = backtest_symbol(s)
-            if r:
-                results.append(r)
-        except Exception as e:
-            print(f"Backtest error {s}: {e}")
-    if not results:
-        send(message.chat.id, "❌ Backtest ke liye data nahi mila.")
-        return
-    send(message.chat.id, backtest_text(results), html=True)
-
-@bot.message_handler(commands=['news'])
-@owner_only
-def manual_news(message):
-    bot.send_chat_action(message.chat.id, 'typing')
-    send_news(message.chat.id)
-
-@bot.message_handler(commands=['summary'])
-@owner_only
-def news_summary(message):
-    bot.send_chat_action(message.chat.id, 'typing')
-    _, raw = fetch_bulletin_news(8)
-    prompt = ("In headlines ka simple Hinglish mein 6-8 bullet summary do, aur market par kya asar pad sakta "
-              "hai wo bhi batao:\n" + "\n".join(raw))
-    send(message.chat.id, ask_groq(message.chat.id, prompt, remember=False))
-
-@bot.message_handler(commands=['ping', 'status', 'uptime'])
-@owner_only
-def check_status(message):
-    bot.reply_to(message, status_text(), parse_mode="HTML")
-
-@bot.message_handler(commands=['weather'])
-@owner_only
-def weather_cmd(message):
-    bot.send_chat_action(message.chat.id, 'typing')
-    city = arg_of(message) or state.get("city", "Delhi")
-    send(message.chat.id, get_weather(city), html=True)
-
-@bot.message_handler(commands=['setcity'])
-@owner_only
-def setcity_cmd(message):
-    a = arg_of(message)
-    if not a:
-        bot.reply_to(message, "Use: /setcity Mumbai")
-        return
-    with LOCK:
-        state["city"] = a
-        save_state()
-    bot.reply_to(message, f"✅ Default city: {a}")
-
-@bot.message_handler(commands=['market'])
-@owner_only
-def market_cmd(message):
-    bot.send_chat_action(message.chat.id, 'typing')
-    market_report(message.chat.id)
-
-@bot.message_handler(commands=['nifty200'])
-@owner_only
-def nifty200_cmd(message):
-    bot.send_chat_action(message.chat.id, 'typing')
-    market_report(message.chat.id, top_n=10)
-
-@bot.message_handler(commands=['cricket'])
-@owner_only
-def cricket_cmd(message):
-    bot.send_chat_action(message.chat.id, 'typing')
-    send_sport(message.chat.id, "cricket", arg_of(message))
-
-@bot.message_handler(commands=['football', 'soccer'])
-@owner_only
-def football_cmd(message):
-    bot.send_chat_action(message.chat.id, 'typing')
-    send_sport(message.chat.id, "football", arg_of(message))
-
-@bot.message_handler(commands=['score', 'scores'])
-@owner_only
-def score_cmd(message):
-    bot.send_chat_action(message.chat.id, 'typing')
-    send_sport(message.chat.id, "both", arg_of(message))
-
-@bot.message_handler(commands=['holidays'])
-@owner_only
-def holidays_cmd(message):
-    send(message.chat.id, holidays_text(), html=True)
-
-@bot.message_handler(commands=['addholiday'])
-@owner_only
-def addholiday_cmd(message):
-    a = arg_of(message)
-    try:
-        datetime.date.fromisoformat(a)
-    except Exception:
-        bot.reply_to(message, "Use: /addholiday 2026-12-31 (YYYY-MM-DD)")
-        return
-    with LOCK:
-        if a not in state["extra_holidays"]:
-            state["extra_holidays"].append(a)
-            save_state()
-    bot.reply_to(message, f"✅ {a} holiday mein add ho gaya.")
-
-@bot.message_handler(commands=['pause'])
-@owner_only
-def pause_alerts(message):
-    global ALERTS_ACTIVE
-    ALERTS_ACTIVE = False
-    save_state()
-    bot.reply_to(message, "⏸️ Auto alerts pause (paper trading engine background mein chalta rahega).")
-
-@bot.message_handler(commands=['resume'])
-@owner_only
-def resume_alerts(message):
-    global ALERTS_ACTIVE
-    ALERTS_ACTIVE = True
-    save_state()
-    bot.reply_to(message, "▶️ Auto alerts resume.")
-
-@bot.message_handler(commands=['clear'])
-@owner_only
-def clear_chat(message):
-    chat_memory.pop(message.chat.id, None)
-    bot.reply_to(message, "🧹 Chat memory clear ho gayi.")
-
-@bot.message_handler(func=lambda m: True)
-@owner_only
-def handle_chat(message):
-    if not message.text:
-        return
-    bot.send_chat_action(message.chat.id, 'typing')
-    try:
-        if route_intent(message):
+if bot:
+    @bot.callback_query_handler(func=lambda call: True)
+    def on_callback(call):
+        if not is_owner_call(call):
+            bot.answer_callback_query(call.id, "⛔ Private bot")
             return
-    except Exception as e:
-        print(f"Route error: {e}")
-    send(message.chat.id, ask_groq(message.chat.id, message.text))
+        data = call.data or ""
+        cid = call.message.chat.id
+        roll_day()
 
-# ================= 19. STARTUP =================
+        try:
+            # Toggle task
+            if data.startswith("t:"):
+                tid = data[2:]
+                with LOCK:
+                    cur = bool(state["daily_done"].get(tid))
+                    state["daily_done"][tid] = not cur
+                    t_label = next((t["label"] for t in state["tasks"] if t["id"] == tid), tid)
+                    if not cur:
+                        state["daily_logs"].append(f"Done: {t_label}")
+                    save_state()
+                bot.answer_callback_query(call.id, f"{'✅ Done!' if not cur else '⬜ Unchecked'}: {t_label}")
+                msg, kb = build_checklist_msg()
+                try:
+                    bot.edit_message_text(msg, cid, call.message.message_id, parse_mode="HTML", reply_markup=kb)
+                except Exception:
+                    pass
+
+            # Morning fresh/start buttons
+            elif data == "am:ready":
+                with LOCK:
+                    state["morning_ready"] = True
+                    state["daily_done"]["water_am"] = True
+                    save_state()
+                bot.answer_callback_query(call.id, "✅ Shabash! No Reels, ab start!")
+                edit_markup(call, None)
+                msg, kb = build_checklist_msg("🚀 <b>FRESH START — AAJ KA PLAN</b>")
+                send(cid, msg, html=True, reply_markup=kb)
+
+            elif data == "am:wait":
+                with LOCK:
+                    state["morning_shown_ts"] = time.time()
+                    save_state()
+                bot.answer_callback_query(call.id, "⏳ 20 min me checklist bhejunga")
+                send(cid, "👍 20 min fresh ho lo, paani piyo — <b>Reels mat kholna!</b>", html=True)
+
+            # Spaced revision done
+            elif data.startswith("rev:"):
+                _, tid, stage_s = data.split(":", 2)
+                stage = int(stage_s)
+                name = tid
+                with LOCK:
+                    for tp in state["topics"]:
+                        if tp["id"] == tid:
+                            if stage not in tp["done_stages"]:
+                                tp["done_stages"].append(stage)
+                            name = tp["name"]
+                            state["daily_logs"].append(f"Revised ({stage}d): {name}")
+                            break
+                    save_state()
+                bot.answer_callback_query(call.id, f"🔁 Revised: {name}")
+                msg, kb = build_checklist_msg()
+                try:
+                    bot.edit_message_text(msg, cid, call.message.message_id, parse_mode="HTML", reply_markup=kb)
+                except Exception:
+                    pass
+
+            # Next-day note done
+            elif data.startswith("note:"):
+                nid = data[5:]
+                with LOCK:
+                    for n in state["notes"]:
+                        if n["id"] == nid:
+                            n["done"] = True
+                            break
+                    save_state()
+                bot.answer_callback_query(call.id, "✅ Note done!")
+                edit_markup(call, None)
+
+            # Start 45-min focus timer
+            elif data == "sess:start45":
+                start_session("study", "45m Focus Session", DEFAULT_SESSION_MIN, add_topic_on_done=False)
+                bot.answer_callback_query(call.id, "⏱️ 45 min Focus SHURU!")
+                send(cid, "⏱️ <b>45 min Focus SHURU!</b>\nBeech me bilkul shaant rahunga. Phone side rakh do — <b>RAM bachao!</b>", html=True)
+
+            # Study session result
+            elif data.startswith("sres:"):
+                action = data.split(":", 1)[1]
+                with LOCK:
+                    last_s = state.get("last_ended_session") or {}
+                    label = last_s.get("label", "Study Session")
+                    add_flag = bool(last_s.get("add_topic"))
+                if action == "done":
+                    with LOCK:
+                        state["daily_logs"].append(f"Session Done: {label}")
+                        state["last_ended_session"] = None
+                        save_state()
+                    if add_flag:
+                        add_topic(label)
+                    bot.answer_callback_query(call.id, "✅ Shabash! Log + Revision queue me saved!")
+                    edit_markup(call, None)
+                    extra = "\n🔁 <b>1-3-7 din revision list</b> me add kar diya!" if add_flag else ""
+                    send(cid, f"✅ Zabardast! <b>{esc(label)}</b> complete!{extra}", html=True)
+                elif action == "more":
+                    start_session("study", label, 15, add_topic_on_done=add_flag)
+                    bot.answer_callback_query(call.id, "⏳ +15 min silent!")
+                    edit_markup(call, None)
+                    send(cid, f"⏳ Theek hai, <b>{esc(label)}</b> ke liye 15 min aur shaant rahunga!", html=True)
+                else:
+                    with LOCK:
+                        state["last_ended_session"] = None
+                        save_state()
+                    bot.answer_callback_query(call.id, "❌ Koi nahi, pending me hai")
+                    edit_markup(call, None)
+                    send(cid, "Koi baat nahi — rest lo aur 10 min baad wapas hit karo. <b>RAM mat jalao!</b>", html=True)
+
+            # Movie gate buttons
+            elif data == "movie:yes":
+                with LOCK:
+                    label = state.get("pending_movie") or "Movie / Entertainment"
+                    state["pending_movie"] = None
+                    save_state()
+                start_session("movie", label, MOVIE_PAUSE_MIN)
+                bot.answer_callback_query(call.id, "🎬 2 ghante silent!")
+                edit_markup(call, None)
+                send(cid, f"🎬 Enjoy karo (<b>{esc(label)}</b>). <b>2 ghante baad</b> wapas yaad dilaunga — uske baad seedha kaam!", html=True)
+
+            elif data == "movie:no":
+                with LOCK:
+                    state["pending_movie"] = None
+                    save_state()
+                start_session("study", "45m Focus Session", DEFAULT_SESSION_MIN)
+                bot.answer_callback_query(call.id, "🔥 Legend! 45m Focus Start!")
+                edit_markup(call, None)
+                send(cid, "🔥 <b>Ye hui na baat!</b> 45 min Focus shuru — movie baad me, pehle kaam!", html=True)
+
+            # Meal 4 PM buttons
+            elif data == "meal:done":
+                with LOCK:
+                    state["meal_done"] = True
+                    save_state()
+                bot.answer_callback_query(call.id, "✅ Badhiya! Kha liya")
+                edit_markup(call, None)
+                send(cid, "👍 Badhiya! Ab paani piyo aur wapas focus par.", html=True)
+
+            elif data == "meal:eating":
+                with LOCK:
+                    state["meal_snooze_until"] = time.time() + 25 * 60
+                    save_state()
+                bot.answer_callback_query(call.id, "⏳ 25 min baad puchunga")
+                edit_markup(call, None)
+                send(cid, "🍽️ Aaram se khao — phone side rakho. 25 min baad puch lunga!", html=True)
+
+            # Phone check buttons
+            elif data == "phone:ok":
+                bot.answer_callback_query(call.id, "💪 Laga reh bhai!")
+                edit_markup(call, None)
+            elif data == "phone:caught":
+                bot.answer_callback_query(call.id, "📵 Pakda gaya!")
+                edit_markup(call, None)
+                send(cid, "📵 Chalo sahi hai, rakh diya! <b>Ab 45 min focus start karein?</b>",
+                     html=True, reply_markup=make_kb([[("⏱️ 45 min Focus Start", "sess:start45")]]))
+            elif data == "phone:break":
+                start_session("break", "10 min Break", 10)
+                bot.answer_callback_query(call.id, "☕ 10 min break")
+                edit_markup(call, None)
+                send(cid, "☕ 10 min break — paani piyo, <b>Reels mat dekhna!</b> 10 min baad ping karunga.", html=True)
+
+            # Worry time text prompt
+            elif data == "worry:write":
+                with LOCK:
+                    state["awaiting_worry_text"] = True
+                    save_state()
+                bot.answer_callback_query(call.id, "🧠 Likh do...")
+                send(cid, "🧠 Jo tension/vivaad/overthinking chal rahi hai, 1 message me likh do — main sunke park kar dunga.")
+
+            # Sleep gate buttons
+            elif data == "sleep:yes":
+                with LOCK:
+                    state["sleeping_day"] = today_key()
+                    state["active_session"] = None
+                    save_state()
+                bot.answer_callback_query(call.id, "😴 Good night!")
+                edit_markup(call, None)
+                send(cid, "😴 <b>Good night!</b> Aaj ke saare reminders band. Subah 9:00 AM par hi milenge!")
+
+            elif data == "sleep:snooze":
+                with LOCK:
+                    state["sleep_snooze_until"] = time.time() + 15 * 60
+                    save_state()
+                bot.answer_callback_query(call.id, "⏰ 15 min baad phir puchunga")
+                edit_markup(call, None)
+                send(cid, "⏰ Theek hai, 15 min baad phir bolunga sone ko. Jaldi khatam karo!")
+
+            elif data == "show:tasks":
+                bot.answer_callback_query(call.id, "📋 Tasks")
+                msg, kb = build_checklist_msg()
+                send(cid, msg, html=True, reply_markup=kb)
+
+        except Exception as e:
+            print(f"Callback error: {e}")
+
+    @bot.message_handler(commands=['myid'])
+    def my_id(message):
+        bot.reply_to(message, f"Aapka Chat ID: {message.chat.id}\nIsko Render mein TELEGRAM_CHAT_ID ki tarah daal dein.")
+
+    @bot.message_handler(commands=['start', 'help'])
+    @owner_only
+    def send_welcome(message):
+        bot.reply_to(message, (
+            "⚡ <b>Hermes — Personal Routine & Study Coach</b>\n"
+            "<i>9:00 AM – 1:00 AM | RAM Mat Jalao!</i>\n\n"
+            "<b>🗣️ Seedha likho (commands ki zaroorat nahi):</b>\n"
+            "• <i>\"pyq mixed paper karne jaa raha\"</i> → 45m silent + auto check\n"
+            "• <i>\"movie dekhunga\"</i> → tasks yaad dilayega + 2h baad reminder\n"
+            "• <i>\"kal yaad dilana mock test\"</i> → kal subah 9 baje top par\n"
+            "• <i>\"tension: ...\"</i> → 6 PM Worry Time ke liye park\n\n"
+            "<b>📋 Tasks & Study:</b>\n"
+            "<code>/today</code>, <code>/addtask text</code>, <code>/deltask num</code>\n"
+            "<code>/focus [min] [topic]</code> (default 45m)\n"
+            "<code>/topic naam</code> (1-3-7 rev), <code>/revise</code>\n"
+            "<code>/low</code> (Rescue mode), <code>/week</code> (7-din report)\n"
+            "<code>/note text</code>, <code>/notes</code>, <code>/worry text</code>, <code>/log [text]</code>\n"
+            "<code>/setexam YYYY-MM-DD UPPSC</code>\n\n"
+            "<b>📰 Extra:</b> <code>/news</code>, <code>/summary</code>, <code>/weather city</code>, <code>/setcity city</code>\n"
+            "<b>⚙️ System:</b> <code>/status</code>, <code>/pause</code>, <code>/resume</code>, <code>/clear</code>"
+        ), parse_mode="HTML")
+
+    @bot.message_handler(commands=['today', 'tasks'])
+    @owner_only
+    def today_cmd(message):
+        msg, kb = build_checklist_msg()
+        send(message.chat.id, msg, html=True, reply_markup=kb)
+
+    @bot.message_handler(commands=['addtask'])
+    @owner_only
+    def addtask_cmd(message):
+        label = arg_of(message)
+        if not label:
+            bot.reply_to(message, "Use: /addtask Current Affairs MCQ")
+            return
+        tid = "c_" + uuid.uuid4().hex[:5]
+        with LOCK:
+            state["tasks"].append({"id": tid, "label": label[:45]})
+            save_state()
+        bot.reply_to(message, f"✅ Task add ho gaya: {label}")
+
+    @bot.message_handler(commands=['deltask'])
+    @owner_only
+    def deltask_cmd(message):
+        a = arg_of(message)
+        with LOCK:
+            tasks = state["tasks"]
+            if not a.isdigit():
+                lines = ["Hataane ke liye number do: <code>/deltask 1</code>"]
+                lines += [f"{i}. {esc(t['label'])}" for i, t in enumerate(tasks, 1)]
+                send(message.chat.id, "\n".join(lines), html=True)
+                return
+            idx = int(a) - 1
+            if 0 <= idx < len(tasks):
+                removed = tasks.pop(idx)
+                state["daily_done"].pop(removed["id"], None)
+                save_state()
+                bot.reply_to(message, f"🗑️ Hata diya: {removed['label']}")
+            else:
+                bot.reply_to(message, "Galat number.")
+
+    @bot.message_handler(commands=['focus'])
+    @owner_only
+    def focus_cmd(message):
+        a = arg_of(message)
+        dur = DEFAULT_SESSION_MIN
+        label = "Focus Session"
+        if a:
+            parts = a.split(maxsplit=1)
+            if parts[0].isdigit():
+                dur = max(5, min(240, int(parts[0])))
+                label = parts[1] if len(parts) > 1 else f"{dur}m Focus Session"
+            else:
+                label = a
+        start_session("study", label, dur, add_topic_on_done=(label != "Focus Session" and label != f"{dur}m Focus Session"))
+        bot.reply_to(
+            message,
+            f"⏱️ <b>{esc(label)}</b> — <b>{dur} min</b> bilkul shaant rahunga!\nPhone side rakh do — <b>RAM bachao!</b>",
+            parse_mode="HTML",
+        )
+
+    @bot.message_handler(commands=['topic'])
+    @owner_only
+    def topic_cmd(message):
+        a = arg_of(message)
+        if not a:
+            bot.reply_to(message, "Use: /topic Polity Fundamental Rights")
+            return
+        add_topic(a)
+        bot.reply_to(message, f"🔁 Topic save: <b>{esc(a)}</b>\n1, 3, aur 7 din baad yaad dilaunga!", parse_mode="HTML")
+
+    @bot.message_handler(commands=['revise'])
+    @owner_only
+    def revise_cmd(message):
+        send_revisions(message.chat.id)
+
+    @bot.message_handler(commands=['note'])
+    @owner_only
+    def note_cmd(message):
+        a = arg_of(message)
+        if not a:
+            bot.reply_to(message, "Use: /note Kal subah mock test dena hai")
+            return
+        with LOCK:
+            state["notes"].append({"id": uuid.uuid4().hex[:6], "text": a[:250], "due_day": tomorrow_key(), "done": False})
+            save_state()
+        bot.reply_to(message, f"📌 Kal subah 9:00 AM par yaad dilaunga: {a}")
+
+    @bot.message_handler(commands=['notes'])
+    @owner_only
+    def notes_cmd(message):
+        with LOCK:
+            ns = [n for n in state.get("notes", []) if not n.get("done")]
+        if not ns:
+            bot.reply_to(message, "Koi pending note nahi hai.")
+            return
+        lines = ["📌 <b>Pending Notes:</b>"]
+        rows = []
+        for n in ns[:10]:
+            lines.append(f"• ({n['due_day']}) {esc(n['text'])}")
+            rows.append([(f"✅ Done: {n['text'][:28]}", f"note:{n['id']}")])
+        send(message.chat.id, "\n".join(lines), html=True, reply_markup=make_kb(rows))
+
+    @bot.message_handler(commands=['worry'])
+    @owner_only
+    def worry_cmd(message):
+        a = arg_of(message)
+        if not a:
+            bot.reply_to(message, "Use: /worry tension ka reason (6 PM Worry Time me dikhega)")
+            return
+        with LOCK:
+            state["worries"].append({"id": uuid.uuid4().hex[:6], "text": a[:300], "day": today_key(), "ts": time.time()})
+            save_state()
+        bot.reply_to(message, "🧠 6 PM Worry Time ke liye park kar diya. Abhi RAM mat jalao!")
+
+    @bot.message_handler(commands=['log'])
+    @owner_only
+    def log_cmd(message):
+        a = arg_of(message)
+        roll_day()
+        if a:
+            with LOCK:
+                state["daily_logs"].append(a[:300])
+                save_state()
+            bot.reply_to(message, f"🧾 Log added: {a}")
+            return
+        with LOCK:
+            logs = list(state.get("daily_logs", []))
+        if not logs:
+            bot.reply_to(message, "Aaj abhi koi log nahi hai. Likhne ke liye: /log 2hr polity kiya")
+            return
+        send(message.chat.id, "🧾 <b>Aaj ke Logs:</b>\n" + "\n".join(f"• {esc(x)}" for x in logs[-20:]), html=True)
+
+    @bot.message_handler(commands=['week', 'progress'])
+    @owner_only
+    def week_cmd(message):
+        send(message.chat.id, build_week_report(), html=True)
+
+    @bot.message_handler(commands=['low'])
+    @owner_only
+    def low_cmd(message):
+        with LOCK:
+            state["low_mode"] = True
+            save_state()
+        send(message.chat.id, LOW_MODE_TARGETS, html=True)
+
+    @bot.message_handler(commands=['setexam'])
+    @owner_only
+    def setexam_cmd(message):
+        parts = arg_of(message).split(maxsplit=1)
+        if not parts:
+            bot.reply_to(message, "Use: /setexam 2027-06-13 UPPSC Pre")
+            return
+        try:
+            datetime.date.fromisoformat(parts[0])
+        except Exception:
+            bot.reply_to(message, "Format galat hai. Use: YYYY-MM-DD (e.g. 2027-06-13)")
+            return
+        with LOCK:
+            state["exam_date"] = parts[0]
+            if len(parts) > 1:
+                state["exam_name"] = parts[1][:40]
+            save_state()
+        bot.reply_to(message, f"🎯 Set! {exam_countdown_line()}", parse_mode="HTML")
+
+    @bot.message_handler(commands=['news'])
+    @owner_only
+    def news_cmd(message):
+        bot.send_chat_action(message.chat.id, 'typing')
+        send_news(message.chat.id, label="TAAZA NEWS", summary_only=False)
+
+    @bot.message_handler(commands=['summary'])
+    @owner_only
+    def summary_cmd(message):
+        bot.send_chat_action(message.chat.id, 'typing')
+        send_news(message.chat.id, label="NEWS SUMMARY", summary_only=True)
+
+    @bot.message_handler(commands=['weather'])
+    @owner_only
+    def weather_cmd(message):
+        bot.send_chat_action(message.chat.id, 'typing')
+        city = arg_of(message) or state.get("city", "Delhi")
+        send(message.chat.id, get_weather(city), html=True)
+
+    @bot.message_handler(commands=['setcity'])
+    @owner_only
+    def setcity_cmd(message):
+        a = arg_of(message)
+        if not a:
+            bot.reply_to(message, "Use: /setcity Lucknow")
+            return
+        with LOCK:
+            state["city"] = a
+            save_state()
+        bot.reply_to(message, f"✅ Default city: {a}")
+
+    @bot.message_handler(commands=['ping', 'status', 'uptime'])
+    @owner_only
+    def status_cmd(message):
+        bot.reply_to(message, status_text(), parse_mode="HTML")
+
+    @bot.message_handler(commands=['pause'])
+    @owner_only
+    def pause_cmd(message):
+        global ALERTS_ACTIVE
+        ALERTS_ACTIVE = False
+        save_state()
+        bot.reply_to(message, "⏸️ Auto reminders pause.")
+
+    @bot.message_handler(commands=['resume'])
+    @owner_only
+    def resume_cmd(message):
+        global ALERTS_ACTIVE
+        ALERTS_ACTIVE = True
+        save_state()
+        bot.reply_to(message, "▶️ Auto reminders resume.")
+
+    @bot.message_handler(commands=['clear'])
+    @owner_only
+    def clear_cmd(message):
+        chat_memory.pop(message.chat.id, None)
+        bot.reply_to(message, "🧹 Chat memory clear ho gayi.")
+
+    @bot.message_handler(func=lambda m: True)
+    @owner_only
+    def handle_chat(message):
+        if not message.text:
+            return
+        bot.send_chat_action(message.chat.id, 'typing')
+        try:
+            if route_intent(message):
+                return
+        except Exception as e:
+            print(f"Route error: {e}")
+        send(message.chat.id, ask_groq(message.chat.id, message.text))
+
+# ================= 14. STARTUP =================
 def start_background():
-    for target in (run_web_server, keep_alive_loop, remote_sync_loop, heartbeat_loop, trading_loop,
-                   price_alert_loop, scheduler_loop, load_nifty200):
+    for target in (run_web_server, keep_alive_loop, remote_sync_loop, heartbeat_loop, scheduler_loop):
         threading.Thread(target=target, daemon=True).start()
 
 if __name__ == "__main__":
-    print("Hermes All-in-One Started...")
+    if not BOT_TOKEN:
+        raise SystemExit("TELEGRAM_BOT_TOKEN set nahi hai. Render Environment mein add karein.")
+    load_state()
+    roll_day()
+    try:
+        _ph = state.get("last_heartbeat")
+        if _ph:
+            _gap = (now_ist() - datetime.datetime.fromisoformat(_ph)).total_seconds()
+            if _gap > 240:
+                DOWNTIME_NOTE = f"⚠️ Bot pichli baar ~{int(_gap // 3600)}h {int(_gap % 3600 // 60)}m band raha."
+    except Exception:
+        pass
+    print("Hermes Routine & Study Coach Started...")
     start_background()
     if CHAT_ID:
-        send(CHAT_ID, "🚀 Hermes Engine ONLINE ✅\n"
-                      f"Start time: {START_TIME.strftime('%d-%b-%Y %H:%M')} IST\n"
-                      + (DOWNTIME_NOTE + "\n" if DOWNTIME_NOTE else "")
-                      + f"Save mode: {PERSIST_MODE}\n"
-                      + "\nHelp ke liye /help likhein. Kuch bhi pooch sakte hain 🙂")
+        send(
+            CHAT_ID,
+            "🚀 <b>Hermes Routine & Study Coach ONLINE ✅</b>\n"
+            f"Start: {START_TIME.strftime('%d-%b-%Y %H:%M')} IST\n"
+            + (esc(DOWNTIME_NOTE) + "\n" if DOWNTIME_NOTE else "")
+            + f"Save: {esc(PERSIST_MODE)}\n\n"
+            "Help ke liye /help | Apna kaam karo, <b>RAM mat jalao!</b>",
+            html=True,
+        )
     while True:
         try:
             bot.infinity_polling(skip_pending=True, timeout=60, long_polling_timeout=30)
