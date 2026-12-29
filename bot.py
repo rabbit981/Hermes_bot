@@ -1926,7 +1926,17 @@ def parse_reminder_intent(text, dt=None):
     today_d = dt.date()
     raw = text.strip()
     low = raw.lower()
-    has_rem_word = bool(re.search(r"\b(yaad\s+dila(?:na|dena|do|o)?|yaad\s+dilna|yaad\s+rakh(?:na)?|remind(?:\s+me)?|reminder|mat\s+bhul(?:na)?)\b", low))
+    has_explicit_rem = bool(re.search(r"\b(yaad\s+dila(?:na|dena|do|o)?|yaad\s+dila\s+dena|yaad\s+dila\s+do|yaad\s+dilna|yaad\s+rakh(?:na)?|remind(?:\s+me)?|reminder|mat\s+bhul(?:na)?)\b", low))
+    has_bata_rem = bool(re.search(r"\b(bata\s+dena|bata\s+do|bata\s+dijiye|batana)\b", low))
+    is_info_query = bool(re.search(r"\b(weather|mausam|news|khabar|samachar|report|status|timer|time|list|uptime|kitna|kitne|kya|kaise|kyu|kab|kahan|kaun)\b", low))
+    has_date_or_slot = bool(re.search(
+        r"\b(kal|parso|parson|tomorrow|aaj|today|raat|night|shaam|sham|evening|dopahar|subah|morning|tarikh|tareekh|tareek|tarekh|baje|am|pm)\b"
+        r"|\b\d{1,2}[/-]\d{1,2}\b|\b20\d{2}-\d{2}-\d{2}\b"
+        r"|\b(" + "|".join(WEEKDAY_ALIASES.keys()) + r")\b"
+        r"|\b(" + "|".join(MONTH_ALIASES.keys()) + r")\b",
+        low,
+    ))
+    has_rem_word = has_explicit_rem or (has_bata_rem and not is_info_query and has_date_or_slot)
 
     due_d = None
     matched_span = None
@@ -2037,10 +2047,25 @@ def parse_reminder_intent(text, dt=None):
         return None
 
     due_time = extract_time_hhmm(raw)
+    if not due_time:
+        if re.search(r"\b(raat|night)\b", low):
+            due_time = "21:00"
+        elif re.search(r"\b(shaam|sham|evening)\b", low):
+            due_time = "18:00"
+        elif re.search(r"\b(dopahar|afternoon)\b", low):
+            due_time = "14:00"
     clean = raw
     if matched_span:
         clean = re.sub(re.escape(matched_span), " ", clean, flags=re.IGNORECASE)
-    clean = re.sub(r"\b(?:mujhe|ko|subah|shaam|sham|raat|dopahar|morning|evening|night|yaad\s+dila(?:na|dena|do|o)?|yaad\s+dilna|yaad\s+rakh(?:na)?|remind(?:\s+me)?|reminder|mat\s+bhul(?:na)?|ka|ki|ke|hai|please|plz)\b", " ", clean, flags=re.IGNORECASE)
+    clean = re.sub(
+        r"\b(?:mujhe|ko|mai|mein|me|subah|shaam|sham|raat|dopahar|morning|evening|afternoon|night|"
+        r"yaad\s+dila\s+dena|yaad\s+dila\s+do|yaad\s+dila(?:na|dena|do|o)?|yaad\s+dilna|yaad\s+rakh(?:na)?|"
+        r"bata\s+dena|bata\s+do|bata\s+dijiye|batana|remind(?:\s+me)?|reminder|mat\s+bhul(?:na)?|"
+        r"dena|ka|ki|ke|hai|please|plz)\b",
+        " ",
+        clean,
+        flags=re.IGNORECASE,
+    )
     clean = re.sub(r"\b\d{1,2}(?::\d{2})?\s*(?:am|pm|baje)\b", " ", clean, flags=re.IGNORECASE)
     clean = re.sub(r"\s+", " ", clean).strip(" ,.-:!?")
     if len(clean) < 2:
