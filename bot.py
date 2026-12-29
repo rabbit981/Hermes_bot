@@ -46,12 +46,160 @@ SLEEP_GATE_HOUR = 1            # 1:00 AM: sleep gate starts
 CHECKIN_HOURS = (12, 15, 21)   # 12 PM & 3 PM (day 5 by 6 PM), 7 PM catch-up (6-9 PM), 9 PM (Maths & Code)
 CATCHUP_HOUR = 19              # 7:00 PM: reminds about any missed day task + 45m follow-up
 DEFAULT_SESSION_MIN = 45
+MORNING_WAIT_MIN = 45          # 45 min wait after wake-up for paani + exercise
+EXTEND_STEP_MIN = 20           # default +20 min extension when task not finished
 MOVIE_PAUSE_MIN = 120          # 2 hours
 WORRY_MIN = 15
 MEAL_HOUR = 16                 # 4:00 PM
 RESET_HOUR = 18                # 6:00 PM
 WIND_DOWN_HM = (0, 45)         # 12:45 AM
 DAY_WRAP_HM = (23, 55)         # 11:55 PM: "aaj ka time khatam — kitna kiya, kitna skip kiya"
+COUNTDOWN_MILESTONES = (
+    ("cd_10h", "14:00", 10),   # 10 hours left till 12 AM
+    ("cd_2h", "22:00", 2),     # 2 hours left till 12 AM
+)
+
+# Fixed important days (India & UPPSC-relevant + major fixed holidays)
+FIXED_IMPORTANT_DAYS = {
+    (1, 1): ["🎉 New Year's Day"],
+    (1, 4): ["World Braille Day"],
+    (1, 9): ["Pravasi Bharatiya Diwas"],
+    (1, 10): ["World Hindi Day (Vishwa Hindi Diwas)"],
+    (1, 12): ["National Youth Day (Swami Vivekananda Jayanti)"],
+    (1, 14): ["🌾 Makar Sankranti / Pongal (approx)"],
+    (1, 15): ["Indian Army Day"],
+    (1, 23): ["Parakram Diwas (Netaji Subhas Chandra Bose Jayanti)"],
+    (1, 24): ["Uttar Pradesh Diwas & National Girl Child Day"],
+    (1, 25): ["National Voters' Day & National Tourism Day"],
+    (1, 26): ["🇮🇳 Republic Day (National Holiday)"],
+    (1, 30): ["Martyrs' Day (Shaheed Diwas)"],
+    (2, 2): ["World Wetlands Day"],
+    (2, 4): ["World Cancer Day"],
+    (2, 13): ["National Women's Day & World Radio Day"],
+    (2, 21): ["International Mother Language Day"],
+    (2, 28): ["National Science Day"],
+    (3, 8): ["International Women's Day"],
+    (3, 15): ["World Consumer Rights Day"],
+    (3, 20): ["World Sparrow Day"],
+    (3, 21): ["World Forestry Day"],
+    (3, 22): ["World Water Day & Bihar Diwas"],
+    (3, 23): ["Shaheed Diwas (Bhagat Singh, Rajguru, Sukhdev)"],
+    (3, 24): ["World Tuberculosis (TB) Day"],
+    (4, 7): ["World Health Day"],
+    (4, 14): ["🙏 Dr. B.R. Ambedkar Jayanti (Holiday)"],
+    (4, 18): ["World Heritage Day"],
+    (4, 21): ["National Civil Services Day"],
+    (4, 22): ["Earth Day"],
+    (4, 24): ["National Panchayati Raj Day"],
+    (5, 1): ["International Labour Day / May Day"],
+    (5, 3): ["World Press Freedom Day"],
+    (5, 8): ["World Red Cross Day"],
+    (5, 11): ["National Technology Day"],
+    (5, 12): ["International Nurses Day"],
+    (5, 21): ["Anti-Terrorism Day"],
+    (5, 22): ["International Biodiversity Day"],
+    (5, 31): ["World No Tobacco Day"],
+    (6, 5): ["World Environment Day"],
+    (6, 8): ["World Oceans Day"],
+    (6, 12): ["World Day Against Child Labour"],
+    (6, 14): ["World Blood Donor Day"],
+    (6, 21): ["🧘 International Yoga Day"],
+    (6, 29): ["National Statistics Day"],
+    (7, 1): ["National Doctors' Day & GST Day"],
+    (7, 11): ["World Population Day"],
+    (7, 26): ["Kargil Vijay Diwas"],
+    (7, 29): ["International Tiger Day"],
+    (8, 6): ["Hiroshima Day"],
+    (8, 7): ["National Handloom Day & Javelin Day"],
+    (8, 9): ["Quit India Day & World Tribal Day"],
+    (8, 12): ["International Youth Day"],
+    (8, 15): ["🇮🇳 Independence Day (National Holiday)"],
+    (8, 20): ["Sadbhavna Diwas"],
+    (8, 23): ["National Space Day"],
+    (8, 29): ["National Sports Day (Major Dhyan Chand Jayanti)"],
+    (9, 5): ["Teachers' Day (Dr. S. Radhakrishnan Jayanti)"],
+    (9, 8): ["International Literacy Day"],
+    (9, 14): ["Hindi Diwas"],
+    (9, 15): ["Engineers' Day"],
+    (9, 16): ["World Ozone Day"],
+    (9, 21): ["International Day of Peace"],
+    (9, 27): ["World Tourism Day"],
+    (10, 2): ["🇮🇳 Gandhi Jayanti & Shastri Jayanti (National Holiday)"],
+    (10, 8): ["Indian Air Force Day"],
+    (10, 11): ["International Girl Child Day"],
+    (10, 15): ["World Students' Day (APJ Abdul Kalam Jayanti)"],
+    (10, 16): ["World Food Day"],
+    (10, 24): ["United Nations Day"],
+    (10, 31): ["National Unity Day (Rashtriya Ekta Diwas)"],
+    (11, 7): ["National Cancer Awareness Day"],
+    (11, 9): ["Uttarakhand Foundation Day"],
+    (11, 11): ["National Education Day"],
+    (11, 14): ["Children's Day (Bal Diwas)"],
+    (11, 15): ["Janjatiya Gaurav Diwas (Birsa Munda Jayanti)"],
+    (11, 26): ["Constitution Day (Samvidhan Diwas) & National Milk Day"],
+    (12, 1): ["World AIDS Day"],
+    (12, 2): ["National Pollution Control Day"],
+    (12, 4): ["Indian Navy Day"],
+    (12, 7): ["Armed Forces Flag Day"],
+    (12, 10): ["Human Rights Day"],
+    (12, 14): ["National Energy Conservation Day"],
+    (12, 16): ["Vijay Diwas"],
+    (12, 22): ["National Mathematics Day"],
+    (12, 23): ["Kisan Diwas (Chaudhary Charan Singh Jayanti)"],
+    (12, 24): ["National Consumer Day"],
+    (12, 25): ["🎄 Christmas Day (Holiday) & Good Governance Day"],
+}
+
+# Verified movable major Indian festivals & holidays (2027; moon-sighting dates marked tentative)
+MOVABLE_FESTIVALS = {
+    "2027-03-06": ["🔱 Maha Shivratri (Festival)"],
+    "2027-03-10": ["🌙 Eid-ul-Fitr (Tentative, Moon Sighting)"],
+    "2027-03-21": ["🔥 Holika Dahan"],
+    "2027-03-22": ["🎨 Holi / Dhulandi (Major Festival & Holiday)"],
+    "2027-04-15": ["🙏 Ram Navami (Gazetted Holiday)"],
+    "2027-05-17": ["🌙 Eid-ul-Adha / Bakrid (Tentative, Moon Sighting)"],
+    "2027-06-16": ["🕌 Muharram (Tentative)"],
+    "2027-08-15": ["🌙 Eid-e-Milad (Tentative)"],
+    "2027-08-17": ["🧵 Raksha Bandhan (Festival)"],
+    "2027-08-25": ["🦚 Janmashtami (Gazetted Holiday)"],
+    "2027-09-04": ["🐘 Ganesh Chaturthi (Festival)"],
+    "2027-09-30": ["🪔 Sharad Navratri Begins"],
+    "2027-10-07": ["🙏 Durga Ashtami"],
+    "2027-10-08": ["🙏 Maha Navami"],
+    "2027-10-09": ["🏹 Dussehra / Vijayadashami (Major Festival & Holiday)"],
+    "2027-10-27": ["✨ Dhanteras"],
+    "2027-10-28": ["🪔 Chhoti Diwali / Naraka Chaturdasi"],
+    "2027-10-29": ["🪔 Diwali / Lakshmi Puja (Major Festival & Holiday)"],
+    "2027-10-30": ["🐄 Govardhan Puja"],
+    "2027-10-31": ["❤️ Bhai Dooj"],
+    "2027-11-04": ["🌅 Chhath Puja (Major Festival)"],
+    "2027-11-14": ["🙏 Guru Nanak Jayanti (Gazetted Holiday)"],
+}
+
+WEEKDAY_ALIASES = {
+    "monday": 0, "mon": 0, "somwar": 0, "somvar": 0,
+    "tuesday": 1, "tue": 1, "tues": 1, "mangalwar": 1, "mangalvar": 1,
+    "wednesday": 2, "wed": 2, "budhwar": 2, "budhvar": 2,
+    "thursday": 3, "thu": 3, "thur": 3, "thurs": 3, "guruwar": 3, "guruvar": 3, "brihaspatiwar": 3,
+    "friday": 4, "fri": 4, "shukrawar": 4, "shukravar": 4,
+    "saturday": 5, "sat": 5, "shaniwar": 5, "shanivar": 5,
+    "sunday": 6, "sun": 6, "raviwar": 6, "ravivar": 6, "itwar": 6,
+}
+
+MONTH_ALIASES = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
 
 # Day (9 AM–6 PM): Reasoning -> PYQ Mixed -> Current Affairs -> UPPSC Special -> UPPSC Chapterwise
 # Missed day task? 6–9 PM catch-up (7 PM + 45m follow-up)
@@ -139,7 +287,99 @@ def keep_alive_loop():
 
 # ================= 3. TIME HELPERS =================
 def now_ist():
-    return datetime.datetime.now(IST)
+    tz_name = "Asia/Kolkata"
+    try:
+        tz_name = state.get("tz_name") or "Asia/Kolkata"
+        tz = pytz.timezone(tz_name)
+    except Exception:
+        tz = IST
+    return datetime.datetime.now(tz)
+
+ANTI_IGNORE_POOL = [
+    "👀 Gayab kahan ho? Reply tak nahi! Phone side rakho — ek chhota step lo.",
+    "🧠 Sach batao, Reels/Shorts to nahi chala rahe? Apna RAM mat jalao!",
+    "⚡ Kar kya rahe ho bhai? Time chal raha hai — abhi check-in do.",
+    "🚫 Faltu behas ya scroll se dur raho — apna kaam pehle!",
+    "📵 Ek Reel se poora ghanta jaata hai. Phone neeche rakho, seat par wapas aao!",
+    "🔥 Shant dimag + deep kaam = jeet. Chhota 25-45 min sprint maaro!",
+    "🎯 Silent rehne se target nahi nikalta — status batao ya 📋 List dabao.",
+    "💧 Paani piya kya? Seedhe baitho, 2 gahri saans lo, phir start karo.",
+    "⏱️ Abhi bistar pe phone ya study table pe? Jo hai seedha batao!",
+    "🚀 Perfection mat dhoondo — bas start karo, momentum khud ban jayega.",
+    "📌 Check-in: 1 chhota task tick karo, dimag khud halka hoga.",
+    "🧘 Aankhein door dekho, paani piyo, aur wapas apni jagah par!",
+]
+
+def shuffle_pick(bag_name, pool):
+    """Persistent ShuffleBag: never repeats until pool exhausted and never back-to-back."""
+    if not pool:
+        return ""
+    if len(pool) == 1:
+        return pool[0]
+    with LOCK:
+        bags = state.setdefault("shuffle_bags", {})
+        b = bags.get(bag_name)
+        if not isinstance(b, dict):
+            b = {"order": [], "last": None}
+        order = [i for i in b.get("order", []) if isinstance(i, int) and 0 <= i < len(pool)]
+        last_idx = b.get("last")
+        if not order:
+            order = list(range(len(pool)))
+            random.shuffle(order)
+            if last_idx is not None and len(order) > 1 and order[0] == last_idx:
+                order[0], order[-1] = order[-1], order[0]
+        pick_idx = order.pop(0)
+        bags[bag_name] = {"order": order, "last": pick_idx}
+        save_state()
+        return pool[pick_idx]
+
+def record_user_note(text, max_items=40):
+    """Save short natural user messages for Sunday's 'kya kya bola tha' report."""
+    cleaned = str(text or "").strip()
+    if not cleaned or cleaned.startswith("/"):
+        return
+    if len(cleaned) < 3:
+        return
+    stamp = now_ist().strftime("%H:%M")
+    entry = f"[{stamp}] {cleaned[:180]}"
+    with LOCK:
+        arr = state.setdefault("said_today", [])
+        if arr and arr[-1].endswith(cleaned[:180]):
+            return
+        arr.append(entry)
+        state["said_today"] = arr[-max_items:]
+        save_state()
+
+def record_study_minutes(label, minutes, done=True, start_ts=None):
+    mins = max(1, int(round(minutes or 0)))
+    end_dt = now_ist()
+    if start_ts:
+        try:
+            start_dt = datetime.datetime.fromtimestamp(start_ts, tz=end_dt.tzinfo)
+        except Exception:
+            start_dt = end_dt - datetime.timedelta(minutes=mins)
+    else:
+        start_dt = end_dt - datetime.timedelta(minutes=mins)
+    with LOCK:
+        state["study_minutes_today"] = int(state.get("study_minutes_today", 0) or 0) + mins
+        state["total_study_minutes"] = int(state.get("total_study_minutes", 0) or 0) + mins
+        state.setdefault("sessions_today", []).append({
+            "label": str(label)[:80],
+            "min": mins,
+            "done": bool(done),
+            "start_hhmm": start_dt.strftime("%H:%M"),
+            "end_hhmm": end_dt.strftime("%H:%M"),
+        })
+        state["sessions_today"] = state["sessions_today"][-40:]
+        save_state()
+    return mins
+
+def main_reply_kb():
+    """Always-handy inline keyboard with List, Report, Reset Day, Break."""
+    return make_kb([
+        [("📋 List / Status", "show:list"), ("⏱️ 45m Focus", "sess:start45")],
+        [("☕ Break 2h", "brk:120"), ("☕ Break 3h", "brk:180"), ("🔄 Reset Day 1", "day:reset")],
+    ])
 
 def esc(x):
     return htmllib.escape(str(x), quote=False)
@@ -181,6 +421,99 @@ def minutes_since_midnight(dt=None):
     dt = dt or now_ist()
     return dt.hour * 60 + dt.minute
 
+def fmt_duration(minutes):
+    m = max(0, int(round(minutes or 0)))
+    h, rem = divmod(m, 60)
+    if h and rem:
+        return f"{h}h {rem}m"
+    if h:
+        return f"{h}h"
+    return f"{rem}m"
+
+def fmt_date_full(d):
+    if isinstance(d, datetime.datetime):
+        d = d.date()
+    return d.strftime("%A, %d %b %Y")
+
+def get_special_days(d):
+    if isinstance(d, datetime.datetime):
+        d = d.date()
+    items = []
+    iso = d.isoformat()
+    for name in MOVABLE_FESTIVALS.get(iso, []):
+        if name not in items:
+            items.append(name)
+    for name in FIXED_IMPORTANT_DAYS.get((d.month, d.day), []):
+        if name not in items:
+            items.append(name)
+    return items
+
+def special_days_line(d):
+    items = get_special_days(d)
+    if not items:
+        return ""
+    return "🎊 <b>Aaj ka Special Din:</b> " + " | ".join(esc(x) for x in items)
+
+def time_left_today(dt=None):
+    """Exact time remaining until midnight (12:00 AM IST)."""
+    dt = dt or now_ist()
+    secs_left = max(0, 86400 - (dt.hour * 3600 + dt.minute * 60 + dt.second))
+    total_min = (secs_left + 59) // 60 if secs_left else 0
+    if total_min > 1440:
+        total_min = 1440
+    h, m = divmod(total_min, 60)
+    if h and m:
+        label = f"{h} ghante {m} min"
+    elif h:
+        label = f"{h} ghante"
+    else:
+        label = f"{m} min"
+    return h, m, label
+
+def countdown_line(dt=None):
+    dt = dt or now_ist()
+    h, m, label = time_left_today(dt)
+    if h >= 10:
+        return f"⏳ Aaj ke <b>{label}</b> bache hain — aaram se ek-ek karke karo."
+    if h >= 4:
+        return f"⏳ Raat 12 bajne mein <b>{label}</b> bache hain — bacha kaam focus se niptao."
+    if h >= 1:
+        return f"⏳ Bas <b>{label}</b> bache hain aaj ke — jitna ho sake aaram se karo, tension mat lo."
+    return f"⏳ Aaj ka aakhiri <b>{label}</b> — wrap up karo, kal fresh start."
+
+def ensure_day_counter_start(dt=None):
+    dt = dt or now_ist()
+    with LOCK:
+        raw = state.get("day_counter_start") or ""
+        try:
+            if raw:
+                datetime.date.fromisoformat(raw)
+                return raw
+        except Exception:
+            pass
+        val = today_key(dt)
+        state["day_counter_start"] = val
+        return val
+
+def day_number(dt=None):
+    d = dt.date() if isinstance(dt, datetime.datetime) else (dt or routine_date())
+    start_s = ensure_day_counter_start()
+    try:
+        sd = datetime.date.fromisoformat(start_s)
+        return max(1, (d - sd).days + 1)
+    except Exception:
+        return 1
+
+def reset_day_counter(dt=None):
+    dt = dt or now_ist()
+    with LOCK:
+        state["day_counter_start"] = today_key(dt)
+        save_state()
+    return 1
+
+def fmt_hours_only(minutes):
+    return fmt_duration(minutes)
+
 # ================= 4. STATE (file + optional Upstash cloud) =================
 DEFAULT_STATE = {
     "alerts_active": True,
@@ -190,13 +523,23 @@ DEFAULT_STATE = {
     "last_heartbeat": None,
     "tasks": copy.deepcopy(DEFAULT_TASKS),
     "current_day": "",
+    "day_counter_start": "",   # YYYY-MM-DD for Day 1 (e.g., today Tuesday -> Day 1)
     "daily_done": {},          # {task_id: True}
-    "history": {},             # {day_key: {"done": [...], "total": int, "missed": [...], "logs": [...], "sessions": [...], "low_mode": bool}}
+    "study_minutes_today": 0,  # total study minutes logged today
+    "total_study_minutes": 0,  # running cumulative study minutes across all days
+    "sessions_today": [],      # [{"label": str, "min": int, "done": bool, "start_hhmm": str, "end_hhmm": str}]
+    "history": {},             # {day_key: {"done": [...], "total": int, "missed": [...], "logs": [...], "sessions": [...], "study_minutes": int, "day_num": int, "low_mode": bool}}
     "missed_yesterday": [],    # list of task labels carried forward
     "awake_today": False,      # True once user says "uth gaya" or clicks Wake button
     "last_wake_ping": 0,       # repeats wake ping until user wakes up (even if late!)
     "morning_ready": False,    # True once paani + exercise done & Reasoning started
     "morning_shown_ts": 0,
+    "morning_wait_until": 0,   # 45 min after wake-up wait timer (extendable +20m/+10m)
+    "morning_wait_total_min": 0,
+    "morning_wait_notified": False,
+    "tz_name": "Asia/Kolkata", # custom timezone via /settz
+    "shuffle_bags": {},        # persistent anti-repeat message pools
+    "said_today": [],          # short messages/notes user sent today ("kya kya bola tha")
     "low_mode": False,
     "sleeping_day": "",        # day_key for which user confirmed YES at 1 AM sleep gate
     "sleep_snooze_until": 0,
@@ -273,6 +616,11 @@ def load_state():
         if not existing or not any(t.get("id") == "uppsc_ch" for t in existing):
             custom = [t for t in existing if str(t.get("id", "")).startswith("c_")]
             state["tasks"] = copy.deepcopy(DEFAULT_TASKS) + custom
+        if not state.get("day_counter_start"):
+            state["day_counter_start"] = today_key()
+        if not state.get("total_study_minutes") and isinstance(state.get("history"), dict):
+            hist_mins = sum(int(h.get("study_minutes", 0) or 0) for h in state["history"].values())
+            state["total_study_minutes"] = hist_mins + int(state.get("study_minutes_today", 0) or 0)
     ALERTS_ACTIVE = state.get("alerts_active", True)
 
 def save_state():
@@ -406,6 +754,11 @@ def roll_day(dt=None):
             prev_dt = datetime.date.fromisoformat(prev)
             tasks = list(state.get("tasks", DEFAULT_TASKS))
             done_map = state.get("daily_done", {})
+            prev_mins = int(state.get("study_minutes_today", 0) or 0)
+            prev_sessions = list(state.get("sessions_today", []))
+            prev_day_num = day_number(prev_dt)
+            rem_done = [n["text"] for n in state.get("notes", []) if n.get("done_on") == prev]
+            rem_created = [n["text"] for n in state.get("notes", []) if n.get("created_on") == prev]
             # On Sunday, missed items aren't stacked onto Monday regular list
             if prev_dt.weekday() == 6:
                 done_ids = [k for k, v in done_map.items() if v]
@@ -414,6 +767,12 @@ def roll_day(dt=None):
                     "total": len(done_ids),
                     "missed": [],
                     "logs": list(state.get("daily_logs", [])),
+                    "said": list(state.get("said_today", [])),
+                    "sessions": prev_sessions,
+                    "study_minutes": prev_mins,
+                    "day_num": prev_day_num,
+                    "reminders_done": rem_done,
+                    "reminders_created": rem_created,
                     "sunday": True,
                     "low_mode": bool(state.get("low_mode")),
                 }
@@ -426,6 +785,12 @@ def roll_day(dt=None):
                     "total": len(tasks),
                     "missed": missed_labels,
                     "logs": list(state.get("daily_logs", [])),
+                    "said": list(state.get("said_today", [])),
+                    "sessions": prev_sessions,
+                    "study_minutes": prev_mins,
+                    "day_num": prev_day_num,
+                    "reminders_done": rem_done,
+                    "reminders_created": rem_created,
                     "sunday": False,
                     "low_mode": bool(state.get("low_mode")),
                 }
@@ -440,11 +805,18 @@ def roll_day(dt=None):
                     state["history"].pop(old_k, None)
 
         state["current_day"] = day
+        ensure_day_counter_start(dt)
         state["daily_done"] = {}
+        state["study_minutes_today"] = 0
+        state["sessions_today"] = []
+        state["said_today"] = []
         state["awake_today"] = False
         state["last_wake_ping"] = 0
         state["morning_ready"] = False
         state["morning_shown_ts"] = 0
+        state["morning_wait_until"] = 0
+        state["morning_wait_total_min"] = 0
+        state["morning_wait_notified"] = False
         state["low_mode"] = False
         state["meal_done"] = False
         state["meal_snooze_until"] = 0
@@ -582,13 +954,23 @@ def build_checklist_msg(header=None):
         low = state.get("low_mode", False)
 
     done_cnt = sum(1 for t in tasks if done_map.get(t["id"]))
-    lines = [header or "📋 <b>AAJ KA TASK CHECKLIST</b>"]
+    d_now = now_ist()
+    d_num = day_number(d_now)
+    study_today = int(state.get("study_minutes_today", 0) or 0)
+    study_total = int(state.get("total_study_minutes", 0) or 0)
+    lines = [header or f"📋 <b>AAJ KA TASK CHECKLIST — Day {d_num}</b>"]
+    lines.append(f"📅 {esc(fmt_date_full(d_now))}")
+    sp_line = special_days_line(d_now)
+    if sp_line:
+        lines.append(sp_line)
     ex_line = exam_countdown_line()
     if ex_line:
         lines.append(ex_line)
     if low:
         lines.append("🛟 <i>Rescue Mode ON (minimum targets)</i>")
     lines.append(f"Progress: <b>{done_cnt}/{len(tasks)} Done</b> | Streak: 🔥 {streak} din")
+    lines.append(f"⏱️ Aaj: <b>{fmt_duration(study_today)}</b> | Total: <b>{fmt_duration(study_total)}</b>")
+    lines.append(countdown_line(d_now))
     lines.append("─────────────────────")
     rows = []
     for t in tasks:
@@ -607,11 +989,12 @@ def build_checklist_msg(header=None):
             rows.append([(f"🔁 Revised: {tp['name'][:28]}", f"rev:{tp['id']}:{r['stage']}")])
 
     if done_cnt == len(tasks):
-        lines.append("\n🎉 <b>Zabardast! Aaj ke saare tasks complete!</b>\n" + random.choice(RAM_LINES))
+        lines.append("\n🎉 <b>Zabardast! Aaj ke saare tasks complete!</b>\n" + shuffle_pick("ram", RAM_LINES))
     else:
-        lines.append("\n<i>Tick karte hi uska reminder band ho jayega.</i>\n" + random.choice(RAM_LINES))
+        lines.append("\n<i>Tick karte hi uska reminder band ho jayega.</i>\n" + shuffle_pick("ram", RAM_LINES))
 
-    rows.append([("⏱️ 45m Focus Start", "sess:start45")])
+    rows.append([("⏱️ 45m Focus Start", "sess:start45"), ("📋 List / Report", "show:list")])
+    rows.append([("🔄 Reset Task", "task:reset"), ("🔄 Reset Day 1", "day:reset")])
     return "\n".join(lines), make_kb(rows)
 
 def build_sunday_msg(header="🔁 <b>SUNDAY = ONLY REVISION DAY</b>"):
@@ -641,49 +1024,79 @@ def build_sunday_msg(header="🔁 <b>SUNDAY = ONLY REVISION DAY</b>"):
     return "\n".join(lines), make_kb(rows)
 
 def build_wake_ping_msg():
+    d_now = now_ist()
+    d_num = day_number(d_now)
+    sp_line = special_days_line(d_now)
+    extra = f"\n{sp_line}" if sp_line else ""
     return (
-        "🌅 <b>Good Morning! Uth gaye kya?</b>\n"
-        "Jab tak uthke nahi bologe, tab tak yaad dilata rahunga — padhai ka koi tension nahi, pehle utho!\n\n"
+        f"🌅 <b>Good Morning! (Day {d_num})</b>\n"
+        f"📅 {esc(fmt_date_full(d_now))}{extra}\n\n"
+        "Jab tak uthke nahi bologe, tab tak yaad dilata rahunga — padhai ka koi tension nahi, pehle utho!\n"
         "<i>Uth jao toh button dabao ya likho \"uth gaya\".</i>",
         make_kb([[("✅ Uth gaya!", "am:awake")]]),
     )
 
 def build_morning_msg():
     roll_day()
+    d_now = now_ist()
+    d_num = day_number(d_now)
+    with LOCK:
+        wait_until = state.get("morning_wait_until", 0)
+        wait_total = int(state.get("morning_wait_total_min", 0) or MORNING_WAIT_MIN)
+        m_ready = state.get("morning_ready", False)
+
     lines = [
-        "🙌 <b>Uth gaye! Shabash!</b>",
-        "Ab seedha sab kuch mat socho — <b>bas ye 3 step se shuru karo:</b>\n",
-        "1️⃣ <b>Paani piyo</b> (1–2 glass)",
-        "2️⃣ <b>Exercise / thoda stretch</b> karo",
-        "3️⃣ <b>🚫 NO Reels / Shorts</b> (RAM jaayega! Faltu behas bhi mat karna)",
-        "\nUske baad <b>🧩 Reasoning</b> se start karo! Baaki kaam main <b>ek-ek karke karne ke baad</b> yaad dilaunga.",
+        f"🙌 <b>Uth gaye! Shabash! — Day {d_num}</b>",
+        f"📅 <b>{esc(fmt_date_full(d_now))}</b>",
     ]
-    ex_line = exam_countdown_line()
+    sp_line = special_days_line(d_now)
+    if sp_line:
+        lines.append(sp_line)
+    lines.append(countdown_line(d_now))
+    lines.append("─────────────────────")
+    lines.append(
+        "Ab seedha sab kuch mat socho — <b>pehle ye 3 step karo:</b>\n\n"
+        "1️⃣ <b>Paani piyo</b> (1–2 glass)\n"
+        "2️⃣ <b>Exercise / thoda stretch</b> karo\n"
+        "3️⃣ <b>🚫 NO Reels / Shorts</b> (RAM jaayega! Faltu behas bhi mat karna)"
+    )
+    if not m_ready:
+        if wait_until and time.time() < wait_until:
+            rem_min = max(1, int((wait_until - time.time()) // 60) + 1)
+            lines.append(f"\n⏳ <b>{rem_min} min wait chal raha hai</b> (total {wait_total}m) — jab tak Paani & Exercise tick na karo, koi study task nahi dunga!")
+        else:
+            lines.append(f"\n⏳ <b>{MORNING_WAIT_MIN} min wait</b> — jab tak Paani & Exercise tick na karo, koi study task nahi dunga!")
+    lines.append("\nUske baad <b>🧩 Reasoning</b> se start karo (45m ya zaroorat ho to +20m/+10m badha sakte ho).")
+
+    ex_line = exam_countdown_line(d_now)
     if ex_line:
         lines.append("\n" + ex_line)
 
     rows = [
         [("✅ Paani & Exercise Done → Reasoning", "am:ready")],
-        [("⏱️ 45m Reasoning Start", "am:reason45")],
+        [("⏳ +20 min aur", "am:plus20"), ("⏱️ +10 min aur", "am:plus10")],
+        [("🧩 45m Reasoning Start", "am:reason45")],
+        [("📋 List", "show:list"), ("🔄 Reset Day 1", "day:reset")],
     ]
     with LOCK:
         missed = list(state.get("missed_yesterday", []))
     if missed:
         lines.append(f"\n📌 <i>Kal {len(missed)} kaam miss hua tha — pehle aaj ka paani, exercise & Reasoning nipatao, baaki yaad dila dunga.</i>")
 
-    notes = due_notes()
+    notes = due_notes(d_now)
     if notes:
-        lines.append("\n📝 <b>Kal ke Notes:</b>")
-        for n in notes[:4]:
-            lines.append(f"• {esc(n['text'])}")
-            rows.append([(f"✅ Note Done: {n['text'][:28]}", f"note:{n['id']}")])
+        lines.append("\n📝 <b>Aaj ke Reminders / Notes:</b>")
+        for n in notes[:6]:
+            t_tag = f" <i>({esc(n['due_time'])})</i>" if n.get("due_time") else ""
+            lines.append(f"• {esc(n['text'])}{t_tag}")
+            rows.append([(f"✅ Reminder Done: {n['text'][:24]}", f"note:{n['id']}")])
 
-    revs = due_revisions()
+    revs = due_revisions(d_now)
     if revs:
         lines.append(f"\n🔁 <i>Aaj {len(revs)} topic revision due hai — Reasoning ke baad bataunga.</i>")
 
-    if is_sunday():
-        lines.append("\n🗓️ <i>Aaj Sunday hai = ONLY Revision Day!</i>")
+    if is_sunday(d_now):
+        lines.append("\n🗓️ <i>Aaj Sunday hai = ONLY Revision Day + Weekly Report!</i>")
 
     return "\n".join(lines), make_kb(rows)
 
@@ -767,26 +1180,123 @@ def build_one_task_msg(header=None, dt=None, respect_skipped=True, dynamic=False
     head = build_dynamic_nudge(task["label"]) if dynamic else (header or "🎯 <b>ABHI SIRF YE EK KAAM:</b>")
     lines = [
         head,
+        f"<i>Day {day_number(dt)}</i> | {countdown_line(dt)}",
         slot_note + f"<b>{esc(task['label'])}</b> — hua ya nahi?",
     ]
     if ex_line:
         lines.append(ex_line)
     if not dynamic:
-        lines.append("\n<i>Ek-ek karke nipatate hain, tension mat lo.</i>\n" + random.choice(RAM_LINES))
+        lines.append("\n<i>Ek-ek karke nipatate hain, tension mat lo.</i>\n" + shuffle_pick("ram", RAM_LINES))
     kb = make_kb([
         [("✅ Ho gaya", f"qdone:{task['id']}"), ("⏱️ 45m Abhi Kar Raha", f"qgo:{task['id']}")],
-        [("⏭️ Skip / Baad Me", f"qskip:{task['id']}")],
+        [("⏭️ Skip / Baad Me", f"qskip:{task['id']}"), ("📋 List", "show:list")],
+    ])
+    return "\n".join(lines), kb
+
+def build_today_report(dt=None):
+    """Anytime snapshot for 'report' or 'list' button/keyword."""
+    dt = dt or now_ist()
+    roll_day(dt)
+    d_num = day_number(dt)
+    with LOCK:
+        tasks = list(state.get("tasks", DEFAULT_TASKS))
+        done_map = dict(state.get("daily_done", {}))
+        study_today = int(state.get("study_minutes_today", 0) or 0)
+        study_total = int(state.get("total_study_minutes", 0) or 0)
+        sessions = list(state.get("sessions_today", []))
+        logs = list(state.get("daily_logs", []))
+        said = list(state.get("said_today", []))
+        streak = state.get("streak", 0)
+        sess = state.get("active_session")
+        m_ready = state.get("morning_ready", False)
+        awake = state.get("awake_today", False)
+        wait_until = state.get("morning_wait_until", 0)
+        all_notes = [n for n in state.get("notes", []) if not n.get("done")]
+
+    done_list = [t["label"] for t in tasks if done_map.get(t["id"])]
+    pending_list = [t["label"] for t in tasks if not done_map.get(t["id"])]
+    today_s = today_key(dt)
+    due_n = [n for n in all_notes if n.get("due_day", "") <= today_s]
+    up_n = [n for n in all_notes if n.get("due_day", "") > today_s]
+
+    lines = [
+        f"📋 <b>AAJ KI LIST & REPORT — Day {d_num}</b>",
+        f"📅 <b>{esc(fmt_date_full(dt))}</b>",
+    ]
+    sp_line = special_days_line(dt)
+    if sp_line:
+        lines.append(sp_line)
+    lines.append(countdown_line(dt))
+    lines.append("─────────────────────")
+    lines.append(f"⏱️ Aaj Padha: <b>{fmt_duration(study_today)}</b>")
+    lines.append(f"📈 Grand Total (Running): <b>{fmt_duration(study_total)}</b>")
+    lines.append(f"📊 Tasks: <b>{len(done_list)}/{len(tasks)} Done</b> | Streak: 🔥 {streak} din")
+
+    # Active session / Break / Morning gate status
+    now_ts = time.time()
+    if sess and now_ts < sess.get("end_ts", 0):
+        left = max(1, int((sess["end_ts"] - now_ts) // 60) + 1)
+        kind = sess.get("kind")
+        if kind == "break":
+            lines.append(f"☕ <b>Break Mode ON</b> ({left} min bache — NO messages)")
+        elif kind == "nap":
+            lines.append(f"😴 <b>Power Nap ON</b> ({left} min bache — NO messages)")
+        elif kind == "mute":
+            lines.append(f"🤫 <b>Quiet Mode ON</b> ({left} min bache)")
+        else:
+            lines.append(f"▶️ Active: <b>{esc(sess.get('label', 'Session'))}</b> ({left} min bache)")
+    elif awake and not m_ready:
+        if wait_until and now_ts < wait_until:
+            left = max(1, int((wait_until - now_ts) // 60) + 1)
+            lines.append(f"🌅 Morning Gate: Paani & Exercise pending ({left} min bache)")
+        else:
+            lines.append("🌅 Morning Gate: Paani & Exercise tick pending")
+
+    if done_list:
+        lines.append("\n<b>✅ Pura Ho Gaya:</b>\n" + "\n".join(f"• {esc(x)}" for x in done_list))
+    if pending_list and not is_sunday(dt):
+        lines.append("\n<b>⬜ Bacha Hua (Pending):</b>\n" + "\n".join(f"• {esc(x)}" for x in pending_list))
+    if sessions:
+        lines.append("\n<b>⏱️ Aaj ke Sessions:</b>")
+        for s in sessions[-8:]:
+            st = "✅" if s.get("done") else "⏳"
+            lines.append(f"• {st} {esc(s.get('label', 'Study'))} — {fmt_duration(s.get('min', 0))} ({s.get('start_hhmm', '')}–{s.get('end_hhmm', '')})")
+    if due_n:
+        lines.append("\n<b>📌 Aaj ke Reminders:</b>")
+        for n in due_n[:6]:
+            t_tag = f" ({esc(n['due_time'])})" if n.get("due_time") else ""
+            lines.append(f"• {esc(n['text'])}{t_tag}")
+    if up_n:
+        lines.append("\n<b>🗓️ Upcoming Reminders:</b>")
+        for n in sorted(up_n, key=lambda x: x.get("due_day", ""))[:6]:
+            t_tag = f" {esc(n['due_time'])}" if n.get("due_time") else ""
+            lines.append(f"• ({n['due_day']}{t_tag}) {esc(n['text'])}")
+    if logs:
+        lines.append("\n<b>🧾 Aaj Kya Kiya (Logs):</b>\n" + "\n".join(f"• {esc(x)}" for x in logs[-8:]))
+    elif said:
+        lines.append("\n<b>💬 Aaj Kya Bola Tha:</b>\n" + "\n".join(f"• {esc(x)}" for x in said[-6:]))
+
+    kb = make_kb([
+        [("📋 Tasks Checklist", "show:tasks"), ("📊 Weekly Report", "show:week")],
+        [("☕ Break 2h", "brk:120"), ("☕ Break 3h", "brk:180")],
+        [("🔄 Reset Task", "task:reset"), ("🔄 Reset Day 1", "day:reset")],
     ])
     return "\n".join(lines), kb
 
 def build_day_wrap_msg():
     dt = now_ist()
     day = today_key(dt)
+    d_num = day_number(dt)
     with LOCK:
         tasks = list(state.get("tasks", DEFAULT_TASKS))
         done_map = dict(state.get("daily_done", {}))
         logs = list(state.get("daily_logs", []))
+        sessions = list(state.get("sessions_today", []))
+        study_today = int(state.get("study_minutes_today", 0) or 0)
+        study_total = int(state.get("total_study_minutes", 0) or 0)
         streak = state.get("streak", 0)
+        tmrw = tomorrow_key(dt)
+        tmrw_notes = [n for n in state.get("notes", []) if not n.get("done") and n.get("due_day") == tmrw]
         state["awaiting_wrap_log"] = True
         state["wrap_target_day"] = day
         save_state()
@@ -796,81 +1306,176 @@ def build_day_wrap_msg():
     skip_list = [t["label"] for t in tasks if not done_map.get(t["id"])]
     study_done = sum(1 for t in study_tasks if done_map.get(t["id"]))
 
-    lines = ["⏰ <b>11:55 PM — AAJ KA TIME KHATAM! (12 AM – 12 AM Report)</b>"]
+    lines = [
+        f"⏰ <b>11:55 PM — Day {d_num} KHATAM! (Night Report)</b>",
+        f"📅 {esc(fmt_date_full(dt))}",
+        f"⏱️ Aaj Total Padha: <b>{fmt_duration(study_today)}</b> | Grand Total: <b>{fmt_duration(study_total)}</b>",
+    ]
     if is_sunday(dt):
-        lines.append("Sunday Revision Day khatam! Kal fresh week shuru.")
+        lines.append("Sunday Revision Day khatam! Kal fresh Mon–Sat week shuru.")
     else:
         lines.append(
-            f"Total: <b>{len(done_list)}/{len(tasks)} Kiya</b> | <b>{len(skip_list)} Skip Kiya</b>\n"
+            f"Tasks: <b>{len(done_list)}/{len(tasks)} Pura</b> | <b>{len(skip_list)} Bacha</b>\n"
             f"Subjects: <b>{study_done}/{len(study_tasks)} Done</b> | Streak: 🔥 {streak} din"
         )
         if done_list:
-            lines.append("\n<b>✅ Aaj Kitna Kiya:</b>\n" + "\n".join(f"• {esc(x)}" for x in done_list))
+            lines.append("\n<b>✅ Aaj Pura Kiya:</b>\n" + "\n".join(f"• {esc(x)}" for x in done_list))
         if skip_list:
-            lines.append("\n<b>⏭️ Aaj Kitna Skip Kiya (kal subah yaad dilaunga):</b>\n"
+            lines.append("\n<b>⬜ Jo Bacha Raha (kal subah yaad dilaunga):</b>\n"
                          + "\n".join(f"• {esc(x)}" for x in skip_list))
+    if sessions:
+        lines.append("\n<b>⏱️ Study Sessions:</b>\n" + "\n".join(
+            f"• {'✅' if s.get('done') else '⏳'} {esc(s.get('label', 'Study'))} ({fmt_duration(s.get('min', 0))})"
+            for s in sessions[-10:]
+        ))
     if logs:
         lines.append("\n<b>🧾 Aaj ke Study Logs:</b>\n" + "\n".join(f"• {esc(x)}" for x in logs[-10:]))
+    if tmrw_notes:
+        lines.append("\n<b>📌 Kal ke Saved Reminders:</b>\n" + "\n".join(f"• {esc(n['text'])}" for n in tmrw_notes[:6]))
 
     lines.append(
         "\n✍️ <b>Aur kuch kiya aaj?</b> 1 line me likh do, main log kar lunga.\n"
-        "<i>(Kal kuch yaad rakhna ho toh likho: \"kal yaad dilana ...\")</i>"
+        "<i>(Kal/kisi tarikh ka yaad rakhna ho toh likho: \"kal yaad dilana ...\" ya \"5 Jan recharge yaad dilana\")</i>"
     )
     return "\n".join(lines)
 
-def build_week_report():
-    today_d = routine_date()
-    lines = ["📊 <b>WEEKLY HONEST REPORT (Pichhle 7 Din)</b>", "─────────────────────"]
+def build_week_report(dt=None):
+    """Sunday Weekly Report: Mon–Sat (6 days), or Day 1 start -> Sat on Week 1 (e.g. Tue-Sat = 5d)."""
+    dt = dt or now_ist()
+    today_d = dt.date() if isinstance(dt, datetime.datetime) else dt
+    start_iso = ensure_day_counter_start(dt)
+    try:
+        start_d = datetime.date.fromisoformat(start_iso)
+    except Exception:
+        start_d = today_d
+
+    if today_d.weekday() == 6:  # Sunday -> report for just-finished Mon..Sat
+        week_end = today_d - datetime.timedelta(days=1)
+        week_mon = today_d - datetime.timedelta(days=6)
+    else:  # Mid-week check -> Mon..today
+        week_mon = today_d - datetime.timedelta(days=today_d.weekday())
+        week_end = today_d
+
+    range_start = max(week_mon, start_d) if start_d <= week_end else week_mon
+    range_days = (week_end - range_start).days + 1
+
+    lines = [
+        "📊 <b>WEEKLY FINAL REPORT</b>",
+        f"📅 Range: <b>{range_start.strftime('%d %b (%a)')}</b> se <b>{week_end.strftime('%d %b (%a)')}</b> — <b>{range_days} din</b>",
+        f"🗓️ Aaj: <b>Day {day_number(dt)}</b> ({today_d.strftime('%A, %d %b %Y')})",
+        "─────────────────────",
+    ]
+
     total_done = total_all = 0
+    week_study_min = 0
     miss_counts = {}
-    days_seen = 0
+    all_logs = []
+    all_said = []
+    all_sessions = []
+    all_rem_done = []
+    all_rem_created = []
+
     with LOCK:
         hist = dict(state.get("history", {}))
-        # Include today live
         tasks = list(state.get("tasks", DEFAULT_TASKS))
         done_map = dict(state.get("daily_done", {}))
         today_logs = list(state.get("daily_logs", []))
+        today_said = list(state.get("said_today", []))
+        today_sessions = list(state.get("sessions_today", []))
+        today_mins = int(state.get("study_minutes_today", 0) or 0)
+        grand_total_mins = int(state.get("total_study_minutes", 0) or 0)
         streak = state.get("streak", 0)
         topics_week = [
             tp for tp in state.get("topics", [])
-            if tp.get("studied_on", "") >= (today_d - datetime.timedelta(days=6)).isoformat()
+            if range_start.isoformat() <= tp.get("studied_on", "") <= today_d.isoformat()
+        ]
+        pending_rems = [n for n in state.get("notes", []) if not n.get("done")]
+        done_rems_week = [
+            n for n in state.get("notes", [])
+            if n.get("done") and range_start.isoformat() <= n.get("done_on", "") <= today_d.isoformat()
         ]
 
-    for i in range(6, -1, -1):
-        d = (today_d - datetime.timedelta(days=i)).isoformat()
-        wd = (today_d - datetime.timedelta(days=i)).strftime("%a")
-        if i == 0:
-            if is_sunday():
-                lines.append(f"• {wd} (aaj): Sunday Revision Day ({len(today_logs)} logs)")
-            else:
-                dc = sum(1 for t in tasks if done_map.get(t["id"]))
-                lines.append(f"• {wd} (aaj): {dc}/{len(tasks)} done")
+    cur = range_start
+    while cur <= week_end:
+        d = cur.isoformat()
+        wd = cur.strftime("%a %d %b")
+        dn = max(1, (cur - start_d).days + 1)
+        if cur == today_d:
+            dc = sum(1 for t in tasks if done_map.get(t["id"]))
+            lines.append(f"• Day {dn} ({wd} aaj): <b>{fmt_duration(today_mins)}</b> | {dc}/{len(tasks)} done")
+            total_done += dc
+            total_all += len(tasks)
+            week_study_min += today_mins
+            all_logs.extend(today_logs)
+            all_said.extend(today_said)
+            all_sessions.extend(today_sessions)
+        else:
+            h = hist.get(d)
+            if h:
+                dm = int(h.get("study_minutes", 0) or 0)
+                dc = len(h.get("done", []))
+                tot = h.get("total", len(tasks))
+                lines.append(f"• Day {dn} ({wd}): <b>{fmt_duration(dm)}</b> | {dc}/{tot} done")
                 total_done += dc
-                total_all += len(tasks)
-                days_seen += 1
-            continue
-        h = hist.get(d)
-        if not h:
-            continue
-        if h.get("sunday"):
-            lines.append(f"• {wd} ({d[5:]}): Sunday Revision")
-            continue
-        dc = len(h.get("done", []))
-        tot = h.get("total", len(tasks))
-        lines.append(f"• {wd} ({d[5:]}): {dc}/{tot} done")
-        total_done += dc
-        total_all += tot
-        days_seen += 1
-        for m in h.get("missed", []):
-            miss_counts[m] = miss_counts.get(m, 0) + 1
+                total_all += tot
+                week_study_min += dm
+                for m in h.get("missed", []):
+                    miss_counts[m] = miss_counts.get(m, 0) + 1
+                all_logs.extend(h.get("logs", []))
+                all_said.extend(h.get("said", []))
+                all_sessions.extend(h.get("sessions", []))
+                all_rem_done.extend(h.get("reminders_done", []))
+                all_rem_created.extend(h.get("reminders_created", []))
+            else:
+                lines.append(f"• Day {dn} ({wd}): koi record nahi")
+        cur += datetime.timedelta(days=1)
 
+    # On Sunday, include bonus Sunday study if any
+    if today_d.weekday() == 6 and (today_mins > 0 or today_logs or today_sessions):
+        lines.append(f"• Bonus Sun ({today_d.strftime('%d %b')}): <b>{fmt_duration(today_mins)}</b> (Revision Day)")
+        week_study_min += today_mins
+        all_logs.extend(today_logs)
+        all_said.extend(today_said)
+        all_sessions.extend(today_sessions)
+
+    avg_min = week_study_min // max(1, range_days)
     pct = (total_done / total_all * 100) if total_all else 0
+
     lines.append("─────────────────────")
-    lines.append(f"Completion: <b>{pct:.0f}%</b> ({total_done}/{total_all}) | Streak: 🔥 {streak} din")
-    lines.append(f"Topics/PYQs logged (7 din): <b>{len(topics_week)}</b>")
+    lines.append(f"⏱️ <b>Is Hafte Total Padhai ({range_days} din): {fmt_duration(week_study_min)}</b> (avg {fmt_duration(avg_min)}/din)")
+    lines.append(f"📈 <b>Grand Total (Always Running): {fmt_duration(grand_total_mins)}</b>")
+    lines.append(f"📊 Task Completion: <b>{pct:.0f}%</b> ({total_done}/{total_all}) | Streak: 🔥 {streak} din")
+
+    if topics_week:
+        t_names = ", ".join(esc(tp["name"]) for tp in topics_week[:12])
+        lines.append(f"\n📚 <b>Kya-kya Padha ({len(topics_week)} topics):</b>\n{t_names}")
+    elif all_sessions:
+        s_names = ", ".join(esc(s.get("label", "Study")) for s in all_sessions[:10])
+        lines.append(f"\n📚 <b>Study Sessions:</b>\n{s_names}")
+
+    if all_logs:
+        lines.append("\n🧾 <b>Kya-kya Kiya (Logs):</b>\n" + "\n".join(f"• {esc(x)}" for x in all_logs[-10:]))
+    if all_said:
+        lines.append("\n💬 <b>Kya-kya Bola Tha (Notes):</b>\n" + "\n".join(f"• {esc(x)}" for x in all_said[-8:]))
+
+    if done_rems_week or all_rem_done or pending_rems:
+        lines.append("\n📌 <b>Reminders & Kaam:</b>")
+        done_texts = []
+        for n in done_rems_week:
+            if n["text"] not in done_texts:
+                done_texts.append(n["text"])
+        for x in all_rem_done:
+            if x not in done_texts:
+                done_texts.append(x)
+        if done_texts:
+            lines.append("✅ Done: " + ", ".join(esc(x) for x in done_texts[:8]))
+        if pending_rems:
+            lines.append("⬜ Pending: " + ", ".join(f"{esc(n['text'])} ({n['due_day']})" for n in pending_rems[:6]))
+
     if miss_counts:
         worst = sorted(miss_counts.items(), key=lambda x: x[1], reverse=True)[:3]
-        lines.append("⚠️ <b>Sabse zyada miss hua:</b> " + ", ".join(f"{esc(k)} ({v}x)" for k, v in worst))
+        lines.append("\n⚠️ <b>Sabse zyada miss hua:</b> " + ", ".join(f"{esc(k)} ({v}x)" for k, v in worst))
+
     lines.append("\nApna kaam karo, apna <b>RAM mat jalao!</b>")
     return "\n".join(lines)
 
@@ -883,20 +1488,8 @@ def build_sleep_gate_msg():
     )
 
 def build_dynamic_nudge(task_label=None):
-    """Unpredictable, never-repetitive Hinglish nudge (Groq temp=0.95 + rich randomized fallback)."""
-    angles = [
-        "gayab kahan ho? reply tak nahi!",
-        "sach batao, phone to nahi chala rahe?",
-        "kahi Reels dekh ke apna RAM toh nahi jala rahe?",
-        "kar kya rahe ho bhai? time waste ho raha hai!",
-        "kisi se faltu behas me RAM toh nahi ja raha?",
-        "apna kaam chhod ke kis chakkar me pade ho?",
-        "silent rehne se exam clear nahi hota — kya status hai?",
-        "ek reel se poora ghanta gaya — abhi check-in do!",
-        "dimag ki battery bachi hai ya scroll karke khatam kar di?",
-        "abhi seat par ho ya bistar me phone chala rahe ho?",
-    ]
-    if GROQ_API_KEY:
+    """Anti-repeat Hinglish nudge via persistent ShuffleBag (+ optional fresh Groq nudge)."""
+    if GROQ_API_KEY and random.random() < 0.35:
         t_hint = f" Current pending task: {task_label}." if task_label else ""
         prompt = (
             "Write ONE fresh, unpredictable, witty-strict 1-2 line Hinglish check-in message "
@@ -925,17 +1518,15 @@ def build_dynamic_nudge(task_label=None):
                     return esc(txt)
         except Exception:
             pass
-    opener = random.choice(angles)
-    tail = random.choice(RAM_LINES)
-    return f"👀 <b>{esc(opener)}</b>\n{tail}"
+    return shuffle_pick("anti_ignore", ANTI_IGNORE_POOL)
 
 def build_phone_check_msg():
     nxt = next_single_task()
     p_txt = f"\n\n<b>Abhi sirf ye ek kaam:</b> {esc(nxt['label'])}" if nxt else ""
-    msg = build_dynamic_nudge(nxt["label"] if nxt else None) + p_txt
+    msg = build_dynamic_nudge(nxt["label"] if nxt else None) + "\n" + countdown_line() + p_txt
     kb = make_kb([
         [("📚 Padh raha hoon", "phone:ok"), ("📱 Sorry, rakh raha", "phone:caught")],
-        [("☕ 10 min Break", "phone:break")],
+        [("☕ Break 2h", "brk:120"), ("📋 List", "show:list")],
     ])
     return msg, kb
 
@@ -1034,8 +1625,12 @@ def send_news(chat_id=None, label="NEWS UPDATE", summary_only=False):
 chat_memory = {}
 
 def system_prompt():
+    d_now = now_ist()
     pending = [t["label"] for t in pending_tasks()]
     revs = [r["topic"]["name"] for r in due_revisions()[:5]]
+    sp = get_special_days(d_now)
+    _, _, left_lbl = time_left_today(d_now)
+    study_today = fmt_duration(state.get("study_minutes_today", 0))
     return (
         "You are Hermes, the user's personal daily discipline, UPPSC & coding study coach on Telegram. "
         "Keep ALL talk practical, work/study/life-management focused, and concise in simple Hinglish. "
@@ -1044,7 +1639,9 @@ def system_prompt():
         "Help with UPPSC topics, Maths/Reasoning, PYQs, coding doubts, and planning. "
         "Never talk about stock market trading or paper trading. "
         "Do NOT invent live weather/news; tell user to use /weather or /news. "
-        f"Current IST: {now_ist().strftime('%d %b %Y, %H:%M')} | "
+        f"Day {day_number(d_now)} | {d_now.strftime('%A, %d %b %Y, %H:%M')} ({state.get('tz_name', 'Asia/Kolkata')}) | "
+        f"Midnight countdown: {left_lbl} left | Studied today: {study_today} | "
+        f"Special day: {', '.join(sp) if sp else 'None'} | "
         f"Pending tasks: {', '.join(pending) if pending else 'Sab complete/Sunday'} | "
         f"Due revisions: {', '.join(revs) if revs else 'None'}."
     )
@@ -1075,7 +1672,7 @@ def ask_groq(chat_id, user_prompt, remember=True):
         return f"⚠️ Request failed: {e}"
 
 # ================= 10. SESSION, MOVIE GATE, NATURAL INTENT PARSING =================
-def start_session(kind, label, duration_min, add_topic_on_done=False):
+def start_session(kind, label, duration_min, add_topic_on_done=False, prior_min=0):
     now_ts = time.time()
     with LOCK:
         state["active_session"] = {
@@ -1083,20 +1680,274 @@ def start_session(kind, label, duration_min, add_topic_on_done=False):
             "label": label[:100],
             "start_ts": now_ts,
             "end_ts": now_ts + duration_min * 60,
-            "min": duration_min,
+            "min": int(duration_min),
+            "prior_min": int(prior_min),
             "add_topic": bool(add_topic_on_done),
         }
         save_state()
+
+def start_break_mode(duration_min):
+    duration_min = max(15, min(720, int(duration_min)))
+    now_dt = now_ist()
+    end_dt = now_dt + datetime.timedelta(minutes=duration_min)
+    start_session("break", f"Break ({fmt_duration(duration_min)})", duration_min, add_topic_on_done=False)
+    with LOCK:
+        state["daily_logs"].append(f"Break: {fmt_duration(duration_min)} ({now_dt.strftime('%H:%M')}–{end_dt.strftime('%H:%M')})")
+        save_state()
+    return now_dt, end_dt
+
+def start_power_nap(duration_min=30):
+    duration_min = max(5, min(180, int(duration_min)))
+    now_dt = now_ist()
+    end_dt = now_dt + datetime.timedelta(minutes=duration_min)
+    start_session("nap", f"Power Nap ({fmt_duration(duration_min)})", duration_min, add_topic_on_done=False)
+    with LOCK:
+        state["daily_logs"].append(f"Power Nap: {fmt_duration(duration_min)} ({now_dt.strftime('%H:%M')}–{end_dt.strftime('%H:%M')})")
+        save_state()
+    return now_dt, end_dt
+
+def is_power_nap_intent(t):
+    if re.search(r"\b(power\s*nap|nap|jhapki)\b", t):
+        return True
+    if re.search(r"\b(neend\s+aa\s+rahi|thoda\s+so\s+raha|so\s+raha\s+h[ou]+n|sone\s+ja\s+raha|sone\s+jaa\s+raha)\b", t):
+        # Avoid hijacking the 1-2 AM Sleep Gate
+        if now_ist().hour not in (1, 2):
+            return True
+    return False
+
+def extend_active_or_morning(extra_min=EXTEND_STEP_MIN):
+    """Extends running study session, recently expired study session, or 45-min morning gate."""
+    extra_min = max(5, min(180, int(extra_min)))
+    now_ts = time.time()
+    with LOCK:
+        sess = state.get("active_session")
+        if sess and sess.get("kind") == "study" and now_ts < sess.get("end_ts", 0):
+            sess["end_ts"] = float(sess["end_ts"]) + extra_min * 60
+            sess["min"] = int(sess.get("min", 0)) + extra_min
+            total_m = int(sess.get("prior_min", 0)) + sess["min"]
+            lbl = sess.get("label", "Study")
+            save_state()
+            return f"⏳ Theek hai! <b>{esc(lbl)}</b> mein <b>+{extra_min} min</b> badha diya (Total session: <b>{fmt_duration(total_m)}</b>)."
+        last_s = state.get("last_ended_session")
+        if last_s:
+            lbl = last_s.get("label", "Study Session")
+            prior = int(last_s.get("total_min", last_s.get("min", 0)) or 0)
+            add_flag = bool(last_s.get("add_topic"))
+            state["last_ended_session"] = None
+            save_state()
+            start_session("study", lbl, extra_min, add_topic_on_done=add_flag, prior_min=prior)
+            return f"⏳ Theek hai! <b>{esc(lbl)}</b> ke liye <b>+{extra_min} min</b> aur (Total: <b>{fmt_duration(prior + extra_min)}</b>) — shaant rahunga!"
+        if state.get("awake_today") and not state.get("morning_ready"):
+            base_ts = max(now_ts, float(state.get("morning_wait_until", 0) or 0))
+            state["morning_wait_until"] = base_ts + extra_min * 60
+            state["morning_wait_total_min"] = int(state.get("morning_wait_total_min", MORNING_WAIT_MIN) or MORNING_WAIT_MIN) + extra_min
+            state["morning_wait_notified"] = False
+            save_state()
+            rem = max(1, int((state["morning_wait_until"] - now_ts) // 60) + 1)
+            return f"⏳ Koi jaldi nahi! Morning wait <b>+{extra_min} min</b> badha diya (ab <b>{rem} min</b> wait — total {state['morning_wait_total_min']}m). Tick karne tak koi task nahi dunga."
+    return None
 
 def extract_duration_min(text, default_min=DEFAULT_SESSION_MIN):
     t = text.lower()
     m = re.search(r"(\d+)\s*(?:ghante|ghanta|hour|hours|hr|hrs)\b", t)
     if m:
-        return max(5, min(240, int(m.group(1)) * 60))
+        return max(5, min(720, int(m.group(1)) * 60))
     m = re.search(r"(\d+)\s*(?:min|mins|minute|minutes|m)\b", t)
     if m:
-        return max(5, min(240, int(m.group(1))))
+        return max(5, min(720, int(m.group(1))))
     return default_min
+
+def extract_break_minutes(text):
+    t = text.lower().strip()
+    m = re.search(r"(\d+)\s*(?:ghante|ghanta|hour|hours|hr|hrs|h)\b", t)
+    if m:
+        return max(15, min(720, int(m.group(1)) * 60))
+    m = re.search(r"(\d+)\s*(?:min|mins|minute|minutes|m)\b", t)
+    if m:
+        return max(15, min(720, int(m.group(1))))
+    m = re.search(r"\b(?:break|brek)\s+(\d+)\b", t)
+    if m:
+        n = int(m.group(1))
+        return max(15, min(720, n * 60 if n <= 12 else n))
+    return None
+
+def extract_time_hhmm(text):
+    """Extracts optional time like '5 baje', '5:30 pm', '17:00', 'subah 8 baje'."""
+    t = text.lower()
+    m = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", t)
+    if m:
+        h = int(m.group(1))
+        mi = int(m.group(2) or 0)
+        ap = m.group(3)
+        if 1 <= h <= 12 and 0 <= mi <= 59:
+            if ap == "pm" and h != 12:
+                h += 12
+            elif ap == "am" and h == 12:
+                h = 0
+            return f"{h:02d}:{mi:02d}"
+    m2 = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*baje\b", t)
+    if m2:
+        h = int(m2.group(1))
+        mi = int(m2.group(2) or 0)
+        if 1 <= h <= 23 and 0 <= mi <= 59:
+            if "subah" in t or "morning" in t:
+                if h == 12:
+                    h = 0
+            elif "shaam" in t or "sham" in t or "raat" in t or "dopahar" in t or "evening" in t or "night" in t:
+                if 1 <= h <= 11:
+                    h += 12
+            elif 1 <= h <= 7:
+                # '5 baje market jaa ke book lana' usually means 5 PM
+                h += 12
+            return f"{h:02d}:{mi:02d}"
+    return None
+
+def add_reminder_item(text, due_day, due_time=None):
+    item = {
+        "id": uuid.uuid4().hex[:6],
+        "text": text.strip()[:250],
+        "due_day": due_day,
+        "due_time": due_time or "",
+        "time_pinged": False,
+        "created_on": today_key(),
+        "done": False,
+        "done_on": "",
+    }
+    with LOCK:
+        state["notes"].append(item)
+        save_state()
+    return item
+
+def parse_reminder_intent(text, dt=None):
+    """Returns (due_day_iso, due_time_hhmm_or_None, clean_text) or None."""
+    dt = dt or now_ist()
+    today_d = dt.date()
+    raw = text.strip()
+    low = raw.lower()
+    has_rem_word = bool(re.search(r"\b(yaad\s+dila(?:na|dena|do|o)?|yaad\s+dilna|yaad\s+rakh(?:na)?|remind(?:\s+me)?|reminder|mat\s+bhul(?:na)?)\b", low))
+
+    due_d = None
+    matched_span = None
+
+    # 1. Explicit ISO YYYY-MM-DD
+    m = re.search(r"\b(20\d{2})-(\d{2})-(\d{2})\b", low)
+    if m and has_rem_word:
+        try:
+            due_d = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            matched_span = m.group(0)
+        except Exception:
+            pass
+
+    # 2. DD/MM or DD-MM or DD/MM/YYYY
+    if not due_d and has_rem_word:
+        m = re.search(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b", low)
+        if m:
+            dd, mm = int(m.group(1)), int(m.group(2))
+            yy = int(m.group(3)) if m.group(3) else today_d.year
+            if yy < 100:
+                yy += 2000
+            try:
+                cand = datetime.date(yy, mm, dd)
+                if not m.group(3) and cand < today_d:
+                    cand = datetime.date(yy + 1, mm, dd)
+                due_d = cand
+                matched_span = m.group(0)
+            except Exception:
+                pass
+
+    # 3. DD Month / Month DD (e.g. '5 Jan', '15 January', 'Jan 5')
+    if not due_d and has_rem_word:
+        mon_pat = "|".join(sorted(MONTH_ALIASES.keys(), key=len, reverse=True))
+        m = re.search(rf"\b(\d{{1,2}})\s*({mon_pat})(?:\s+(20\d{{2}}))?\b", low)
+        if m:
+            dd = int(m.group(1))
+            mm = MONTH_ALIASES[m.group(2)]
+            yy = int(m.group(3)) if m.group(3) else today_d.year
+            try:
+                cand = datetime.date(yy, mm, dd)
+                if not m.group(3) and cand < today_d:
+                    cand = datetime.date(yy + 1, mm, dd)
+                due_d = cand
+                matched_span = m.group(0)
+            except Exception:
+                pass
+        else:
+            m2 = re.search(rf"\b({mon_pat})\s*(\d{{1,2}})(?:\s*,?\s*(20\d{{2}}))?\b", low)
+            if m2:
+                mm = MONTH_ALIASES[m2.group(1)]
+                dd = int(m2.group(2))
+                yy = int(m2.group(3)) if m2.group(3) else today_d.year
+                try:
+                    cand = datetime.date(yy, mm, dd)
+                    if not m2.group(3) and cand < today_d:
+                        cand = datetime.date(yy + 1, mm, dd)
+                    due_d = cand
+                    matched_span = m2.group(0)
+                except Exception:
+                    pass
+
+    # 4. '5 tarikh' / '15 tareekh'
+    if not due_d and has_rem_word:
+        m = re.search(r"\b(\d{1,2})\s*(?:tarikh|tareekh|tareek|tarekh)\b", low)
+        if m:
+            dd = int(m.group(1))
+            if 1 <= dd <= 31:
+                for add_m in (0, 1, 2):
+                    yy = today_d.year + (today_d.month - 1 + add_m) // 12
+                    mm = (today_d.month - 1 + add_m) % 12 + 1
+                    try:
+                        cand = datetime.date(yy, mm, dd)
+                        if cand >= today_d:
+                            due_d = cand
+                            matched_span = m.group(0)
+                            break
+                    except Exception:
+                        continue
+
+    # 5. 'parso' / 'parson'
+    if not due_d and has_rem_word and re.search(r"\b(parso|parson)\b", low):
+        due_d = today_d + datetime.timedelta(days=2)
+        matched_span = "parso"
+
+    # 6. 'kal' / 'tomorrow' / 'agle din'
+    if not due_d and (has_rem_word or re.match(r"^(?:kal|agle din|next day|tomorrow)\b", low)):
+        if re.search(r"\b(kal|agle din|next day|tomorrow)\b", low) and has_rem_word:
+            due_d = today_d + datetime.timedelta(days=1)
+            matched_span = "kal"
+
+    # 7. Weekday (Monday/Somwar ... Sunday/Raviwar)
+    if not due_d and has_rem_word:
+        wd_pat = "|".join(sorted(WEEKDAY_ALIASES.keys(), key=len, reverse=True))
+        m = re.search(rf"\b(?:next\s+|agle\s+)?({wd_pat})\b", low)
+        if m:
+            target_wd = WEEKDAY_ALIASES[m.group(1)]
+            diff = (target_wd - today_d.weekday()) % 7
+            if diff == 0:
+                diff = 7
+            due_d = today_d + datetime.timedelta(days=diff)
+            matched_span = m.group(0)
+
+    # 8. Reminder phrase with NO explicit date -> today (or tomorrow if after 10 PM)
+    if not due_d and has_rem_word:
+        due_d = today_d if dt.hour < 22 else (today_d + datetime.timedelta(days=1))
+
+    if not due_d:
+        return None
+
+    due_time = extract_time_hhmm(raw)
+    clean = raw
+    if matched_span:
+        clean = re.sub(re.escape(matched_span), " ", clean, flags=re.IGNORECASE)
+    clean = re.sub(r"\b(?:mujhe|ko|subah|shaam|sham|raat|dopahar|morning|evening|night|yaad\s+dila(?:na|dena|do|o)?|yaad\s+dilna|yaad\s+rakh(?:na)?|remind(?:\s+me)?|reminder|mat\s+bhul(?:na)?|ka|ki|ke|hai|please|plz)\b", " ", clean, flags=re.IGNORECASE)
+    clean = re.sub(r"\b\d{1,2}(?::\d{2})?\s*(?:am|pm|baje)\b", " ", clean, flags=re.IGNORECASE)
+    clean = re.sub(r"\s+", " ", clean).strip(" ,.-:!?")
+    if len(clean) < 2:
+        clean = raw
+    return due_d.isoformat(), due_time, clean[:220]
+
+def parse_note_text(text):
+    res = parse_reminder_intent(text)
+    return res[2] if res else None
 
 def clean_activity_label(text):
     s = text.strip()
@@ -1122,19 +1973,6 @@ def is_sleep_confirmed(dt=None):
     with LOCK:
         return state.get("sleeping_day") == today_key(dt)
 
-def parse_note_text(text):
-    m = re.match(
-        r"^(?:kal|agle din|next day|tomorrow)\s+(?:subah\s+)?(?:mujhe\s+)?(?:yaad\s+dila(?:na|dena|do|o)?|bata(?:na|dena|do)?|remind(?:\s+me)?)\s*[:\-]?\s*(.+)$",
-        text.strip(),
-        flags=re.IGNORECASE,
-    )
-    if m:
-        return m.group(1).strip()
-    m2 = re.search(r"kal\s+yaad\s+dila(?:na|dena|do|o)?\s*[:\-]?\s*(.+)$", text.strip(), flags=re.IGNORECASE)
-    if m2:
-        return m2.group(1).strip()
-    return None
-
 def parse_worry_text(text):
     m = re.match(r"^(?:worry|tension|overthink|chinta|thought)\s*[:\-]\s*(.+)$", text.strip(), flags=re.IGNORECASE)
     return m.group(1).strip() if m else None
@@ -1146,7 +1984,7 @@ def is_mute_intent(t):
 def is_movie_intent(t):
     ent_words = ["movie", "film", "cinema", "web series", "webseries", "series", "netflix",
                  "youtube", "game", "gaming", "bgmi", "cricket match", "match dekh"]
-    go_words = ["dekh", "khel", "lagane", "chala", "watch", "start", "jaa", "ja raha", "ja rha"]
+    go_words = ["dekh", "khel", "lagane", "chala", "watch", "start", "jaa", "ja raha", "ja rha", "baith"]
     return any(w in t for w in ent_words) and any(g in t for g in go_words)
 
 def is_study_session_intent(t):
@@ -1205,7 +2043,7 @@ def route_intent(message):
         send(cid, "🧠 Samajh gaya, Worry Time me rakh liya. Ab halka feel karo — 15 min baad yaad dila dunga!")
         return True
 
-    if awaiting_wrap and not parse_note_text(text) and not t.startswith("/"):
+    if awaiting_wrap and not parse_reminder_intent(text) and not t.startswith("/") and not re.match(r"^(?:list|report|reset|rest|timer|break|resume|nap|power\s*nap|movie)\b", t):
         with LOCK:
             wday = state.get("wrap_target_day") or today_key()
             if wday == today_key():
@@ -1218,6 +2056,123 @@ def route_intent(message):
         send(cid, f"🧾 Log save kar liya: <i>{esc(text[:200])}</i>\nAb 1 baje sone ki taiyari karo — RAM bachao!", html=True)
         return True
 
+    # 0. Reset Task vs Reset Day 1
+    if re.match(r"^(?:reset|rest)\s+tasks?$", t):
+        with LOCK:
+            state["daily_done"] = {}
+            state["skipped_today"] = []
+            save_state()
+        send(
+            cid,
+            "🔄 <b>Aaj ke pending tasks reset kar diye!</b>\n"
+            f"Study hours bilkul safe hain (<b>{fmt_duration(state.get('study_minutes_today', 0))}</b> aaj, <b>{fmt_duration(state.get('total_study_minutes', 0))}</b> grand total).",
+            html=True,
+            reply_markup=main_reply_kb(),
+        )
+        return True
+
+    if re.match(r"^(?:rest|reset|reset\s+day|day\s*1|aaj\s+se\s+day\s*1)$", t):
+        kb = make_kb([
+            [("✅ Haan, aaj se Day 1 karo", "day:reset_yes"), ("❌ Cancel", "day:cancel")],
+        ])
+        send(
+            cid,
+            f"🔄 <b>Aaj ({esc(fmt_date_full(now_ist()))}) se Day 1 set karna hai?</b>\n"
+            f"<i>Abhi Day {day_number()} chal raha hai. History aur Grand Total ({fmt_duration(state.get('total_study_minutes', 0))}) safe rahenge.</i>",
+            html=True,
+            reply_markup=kb,
+        )
+        return True
+
+    # 0b. Instant 'list' / 'report' / 'sunday report' / 'timer'
+    if re.match(r"^(?:list|📋\s*list|report|aaj\s+ki\s+report|aaj\s+report|day\s+report|daily\s+report|kitna\s+padha|kitne\s+hours)$", t):
+        msg, kb = build_today_report()
+        send(cid, msg, html=True, reply_markup=kb)
+        return True
+
+    if re.match(r"^(?:sunday\s+report|week\s+report|weekly\s+report|hafte\s+ki\s+report|total\s+hours)$", t):
+        send(cid, build_week_report(), html=True, reply_markup=make_kb([[("🔄 Reset Day 1", "day:reset"), ("📋 List", "show:list")]]))
+        return True
+
+    if re.search(r"\b(kitna\s+time\s+bacha|kitne\s+hours?\s+bache|12\s+bajne|raat\s+12|time\s+left)\b", t) or t == "timer":
+        d_now = now_ist()
+        pend = len(pending_tasks())
+        send(
+            cid,
+            f"🗓️ <b>Day {day_number(d_now)}</b> — {esc(fmt_date_full(d_now))}\n"
+            f"{countdown_line(d_now)}\n"
+            f"⏱️ Aaj Padha: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Grand Total: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>\n"
+            f"⬜ Pending Tasks: <b>{pend}</b>",
+            html=True,
+            reply_markup=main_reply_kb(),
+        )
+        return True
+
+    # 0c. Resume from break / power nap / mute early
+    if re.match(r"^(?:resume|break\s+khatam|break\s+off|wapas\s+aa\s+gaya|nap\s+khatam)$", t):
+        with LOCK:
+            sess = state.get("active_session")
+            if sess and sess.get("kind") in ("break", "mute", "nap"):
+                was_kind = sess.get("kind")
+                state["active_session"] = None
+                save_state()
+                was_break = True
+            else:
+                was_kind = ""
+                was_break = False
+        if was_break:
+            lbl = "Power Nap" if was_kind == "nap" else "Break"
+            send(cid, f"▶️ <b>{lbl} khatam!</b> Reminders wapas active hain.", html=True, reply_markup=main_reply_kb())
+            return True
+
+    # 0c2. Power Nap ("power nap", "20 min nap", "30 min so raha", "neend aa rahi hai")
+    if is_power_nap_intent(t):
+        has_num = bool(re.search(r"\d+\s*(?:min|mins|minute|minutes|m|ghante|ghanta|hour|hours|hr|hrs)\b", t))
+        if has_num:
+            dur = max(5, min(180, extract_duration_min(text, 30)))
+            _, end_dt = start_power_nap(dur)
+            send(
+                cid,
+                f"😴 <b>Power Nap ON — {fmt_duration(dur)}</b>\n"
+                f"<b>{end_dt.strftime('%H:%M')}</b> tak bilkul <b>NO messages</b> — uske baad pyaar se jaga dunga!",
+                html=True,
+            )
+            return True
+        kb = make_kb([
+            [("😴 20 min Nap", "nap:20"), ("😴 30 min Nap", "nap:30")],
+            [("😴 45 min Nap", "nap:45"), ("😴 1 hr Nap", "nap:60")],
+        ])
+        send(cid, "😴 <b>Kitne min ka Power Nap?</b>\nBeech mein bilkul koi message nahi aayega.", html=True, reply_markup=kb)
+        return True
+
+    # 0d. Break mode ("break", "break 2", "break 3 hours", "padhne ka maan nahi")
+    if re.search(r"\b(break|brek|padhne\s+ka\s+ma+n\s+nahi|ma+n\s+nahi\s+hai|no\s+study)\b", t):
+        dur = extract_break_minutes(text)
+        if dur:
+            _, end_dt = start_break_mode(dur)
+            send(
+                cid,
+                f"☕ <b>Break Mode ON — {fmt_duration(dur)}</b>\n"
+                f"Abhi se <b>{end_dt.strftime('%H:%M')}</b> tak bilkul <b>NO messages</b>.\n"
+                "<i>Pehle wapas aao toh likho <code>resume</code>.</i>",
+                html=True,
+            )
+            return True
+        kb = make_kb([
+            [("☕ 1 hr Break", "brk:60"), ("☕ 2 hr Break", "brk:120"), ("☕ 3 hr Break", "brk:180")],
+            [("🔄 Reset Day 1", "day:reset")],
+        ])
+        send(cid, "☕ <b>Kitne hours ka break chahiye?</b>\nBreak ke beech bilkul koi message nahi aayega.", html=True, reply_markup=kb)
+        return True
+
+    # 0e. Extend running study session or 45m morning gate ("20 min or lagega", "+20 min", "time badhao")
+    if re.search(r"(?:\+\s*\d+\s*(?:min|m)|or\s+lagega|aur\s+lagega|time\s+badha|\d+\s*min\s*(?:aur|or))", t):
+        dur = extract_duration_min(text, EXTEND_STEP_MIN)
+        ext_msg = extend_active_or_morning(dur)
+        if ext_msg:
+            send(cid, ext_msg, html=True)
+            return True
+
     # 1. Sleep Gate YES reply
     if now_ist().hour in (1, 2) and not is_sleep_confirmed():
         if re.search(r"\b(yes|haan|han|ha|so raha|sone ja|good night|gn|ok bye)\b", t):
@@ -1228,15 +2183,37 @@ def route_intent(message):
             send(cid, "😴 Good night bhai! Aaj ke saare reminders band. Subah 9 baje milenge!")
             return True
 
-    # 2. Next-day note ("kal yaad dilana ...")
-    note_txt = parse_note_text(text)
-    if note_txt:
-        due = tomorrow_key()
-        with LOCK:
-            state["notes"].append({"id": uuid.uuid4().hex[:6], "text": note_txt[:250], "due_day": due, "done": False})
-            save_state()
-        send(cid, f"📌 Save kar liya! Kal subah 9:00 AM par sabse pehle yaad dilaunga:\n• <b>{esc(note_txt)}</b>", html=True)
+    # 2. Smart Reminder (today, kal, parso, specific date '5 Jan'/'5 tarikh', weekday 'friday'/'somwar', optional time '5 baje')
+    rem = parse_reminder_intent(text)
+    if rem:
+        due_day, due_time, rem_txt = rem
+        add_reminder_item(rem_txt, due_day, due_time)
+        t_part = f" at <b>{esc(due_time)}</b>" if due_time else ""
+        when_lbl = "Aaj" if due_day == today_key() else ("Kal" if due_day == tomorrow_key() else due_day)
+        send(
+            cid,
+            f"📌 Reminder save kar liya!\n• <b>{esc(rem_txt)}</b>\n🗓️ <b>{when_lbl} ({due_day})</b>{t_part} ko yaad dilaunga.",
+            html=True,
+        )
         return True
+
+    # 2b. Log completed manual study time ("2 ghante polity padha", "45 min reasoning kiya")
+    if re.search(r"\b(\d+\s*(?:ghante|ghanta|hour|hours|hr|hrs|min|mins|minute|minutes))\b", t) and \
+       re.search(r"\b(padha|padh\s+liya|kiya|complete|done|khatam|nipata|solved)\b", t) and \
+       not re.search(r"\b(ja\s+raha|jaa\s+raha|start|shuru|baith|lagega)\b", t):
+        mins = extract_duration_min(text, 0)
+        if 5 <= mins <= 720:
+            record_study_minutes(text[:80], mins, done=True)
+            with LOCK:
+                state["daily_logs"].append(text[:200])
+                save_state()
+            send(
+                cid,
+                f"⏱️ Save! <b>+{fmt_duration(mins)}</b> add ho gaya.\n"
+                f"Aaj: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Grand Total: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
+                html=True,
+            )
+            return True
 
     # 3. Park worry / tension for 6 PM Worry Time
     worry_txt = parse_worry_text(text)
@@ -1282,6 +2259,9 @@ def route_intent(message):
             with LOCK:
                 state["awake_today"] = True
                 state["morning_shown_ts"] = time.time()
+                state["morning_wait_until"] = time.time() + MORNING_WAIT_MIN * 60
+                state["morning_wait_total_min"] = MORNING_WAIT_MIN
+                state["morning_wait_notified"] = False
                 save_state()
             msg, kb = build_morning_msg()
             send(cid, msg, html=True, reply_markup=kb)
@@ -1320,6 +2300,8 @@ def route_intent(message):
         send_revisions(cid)
         return True
 
+    # Save ordinary user message as a daily note for Sunday's 'kya kya bola tha' report
+    record_user_note(text)
     return False
 
 def send_revisions(cid):
@@ -1362,32 +2344,48 @@ def handle_session_expiry(now_ts):
     kind = s.get("kind")
     label = s.get("label", "Session")
     if kind == "study":
+        total_min = int(s.get("prior_min", 0)) + int(s.get("min", DEFAULT_SESSION_MIN))
         with LOCK:
             state["last_ended_session"] = {
                 "label": label[:100],
                 "add_topic": bool(s.get("add_topic")),
+                "total_min": total_min,
+                "min": int(s.get("min", DEFAULT_SESSION_MIN)),
+                "start_ts": s.get("start_ts"),
             }
             save_state()
         kb = make_kb([
             [("✅ Ho gaya", "sres:done")],
-            [("⏳ +15 min aur", "sres:more"), ("❌ Nahi hua", "sres:fail")],
+            [("⏳ +20 min aur", "sres:more20"), ("⏳ +15 min aur", "sres:more15")],
+            [("❌ Nahi hua", "sres:fail")],
         ])
         notify(
-            f"⏰ <b>{s.get('min', 45)} min ho gaye!</b>\n"
-            f"<b>{esc(label)}</b> — hua ya nahi?\n\n"
+            f"⏰ <b>{s.get('min', 45)} min ho gaye!</b> (Total: <b>{fmt_duration(total_min)}</b>)\n"
+            f"<b>{esc(label)}</b> — hua ya nahi?\n"
+            f"{countdown_line()}\n\n"
             "🧘 <i>5 min utho, aankhein door dekho (20-20-20), seedhe baitho, paani piyo.</i>",
             reply_markup=kb,
         )
     elif kind == "movie":
         pending = pending_tasks()
         pt = ("Pehla pending task: <b>" + esc(pending[0]["label"]) + "</b>") if pending else "Relax done!"
-        kb = make_kb([[("⏱️ 45 min Focus Start", "sess:start45"), ("📋 Tasks Dikhao", "show:tasks")]])
-        notify(f"🎬 <b>2 ghante ho gaye!</b> Entertainment khatam — wapas track par aao.\n{pt}\n\n{random.choice(RAM_LINES)}", reply_markup=kb)
+        kb = make_kb([[("⏱️ 45 min Focus Start", "sess:start45"), ("📋 List", "show:list")]])
+        notify(f"🎬 <b>2 ghante ho gaye!</b> Entertainment khatam — wapas track par aao.\n{pt}\n\n{shuffle_pick('ram', RAM_LINES)}", reply_markup=kb)
     elif kind == "worry":
-        notify("🧠 <b>15 min Worry Time khatam!</b>\nJo sochna tha soch liya — ab dimag reset karo aur wapas fresh mind se kaam par!\n" + random.choice(RAM_LINES))
+        notify("🧠 <b>15 min Worry Time khatam!</b>\nJo sochna tha soch liya — ab dimag reset karo aur wapas fresh mind se kaam par!\n" + shuffle_pick("ram", RAM_LINES))
     elif kind == "break":
-        notify("☕ <b>10 min break khatam!</b> Wapas kaam par — phone rakh do.\n" + random.choice(RAM_LINES),
-               reply_markup=make_kb([[("⏱️ 45 min Focus Start", "sess:start45")]]))
+        notify("☕ <b>Break khatam!</b> Koi jaldi nahi — jab ready ho toh batao ya 📋 List dekho.\n" + countdown_line(),
+               reply_markup=make_kb([[("⏱️ 45 min Focus Start", "sess:start45"), ("📋 List", "show:list")]]))
+    elif kind == "nap":
+        notify(
+            f"⏰ <b>Power Nap ({s.get('min', 30)} min) khatam!</b>\n"
+            "Uttho, 1 glass paani piyo, aankhon par paani maaro — fresh mind se wapas!\n"
+            + countdown_line(),
+            reply_markup=make_kb([
+                [("✅ Uth gaya! 45m Focus", "sess:start45"), ("😴 +15 min aur", "nap:15")],
+                [("📋 List", "show:list")],
+            ]),
+        )
     elif kind == "mute":
         # Gentle quiet-end ping, no nagging
         notify("🤫 Quiet time khatam ho gaya! Jab ready ho bata dena.")
@@ -1428,14 +2426,25 @@ def scheduler_loop():
                 time.sleep(30)
                 continue
 
-            # Active user session / movie / worry / break => stay SILENT (except 12:30 wrap / 12:45 wind-down)
+            # Active user session / movie / worry / break / mute
             in_session = session_active(now_ts)
+            with LOCK:
+                cur_sess = state.get("active_session") or {}
+                silent_break = bool(in_session and cur_sess.get("kind") in ("break", "mute", "nap"))
+
+            # Strict NO-MESSAGE mode during 2h/3h Break or Mute!
+            if silent_break:
+                time.sleep(25)
+                continue
 
             # ---- 9:00 AM+ Wake Gate (repeats every 25 min until user says "uth gaya"!) ----
             with LOCK:
                 awake = state.get("awake_today", False)
                 last_wp = state.get("last_wake_ping", 0)
                 m_ready = state.get("morning_ready", False)
+                m_wait_until = float(state.get("morning_wait_until", 0) or 0)
+                m_wait_notified = bool(state.get("morning_wait_notified", False))
+                m_wait_total = int(state.get("morning_wait_total_min", MORNING_WAIT_MIN) or MORNING_WAIT_MIN)
 
             if not awake:
                 if now.hour >= WAKE_HOUR and now.hour < 23:
@@ -1445,9 +2454,44 @@ def scheduler_loop():
                             save_state()
                         w_msg, w_kb = build_wake_ping_msg()
                         notify(w_msg, reply_markup=w_kb)
-                # While user hasn't woken up, keep everything else silent (only keep news scheduled for later)
+                # While user hasn't woken up, keep everything else silent
                 time.sleep(25)
                 continue
+
+            # ---- Timed Reminders due today at a specific HH:MM ----
+            today_s = today_key(now)
+            now_hm = now.strftime("%H:%M")
+            with LOCK:
+                due_timed = [
+                    n for n in state.get("notes", [])
+                    if not n.get("done") and n.get("due_day") == today_s and n.get("due_time") and not n.get("time_pinged") and n.get("due_time") <= now_hm
+                ]
+                for n in due_timed:
+                    n["time_pinged"] = True
+                if due_timed:
+                    save_state()
+            for n in due_timed:
+                notify(
+                    f"⏰ <b>REMINDER ({esc(n['due_time'])}):</b>\n• {esc(n['text'])}",
+                    reply_markup=make_kb([[(f"✅ Done: {n['text'][:24]}", f"note:{n['id']}")]]),
+                )
+
+            # ---- 45-Min Morning Gate (Paani & Exercise tick hone tak study task nahi!) ----
+            if not m_ready and not in_session:
+                if m_wait_until and now_ts >= m_wait_until and not m_wait_notified:
+                    with LOCK:
+                        state["morning_wait_notified"] = True
+                        save_state()
+                    kb = make_kb([
+                        [("✅ Ho gaya → Reasoning Start", "am:ready")],
+                        [("⏳ +20 min aur", "am:plus20"), ("⏱️ +10 min aur", "am:plus10")],
+                    ])
+                    notify(
+                        f"⏰ <b>{m_wait_total} min ho gaye!</b>\n"
+                        "Paani & Exercise ho gaya kya? Jab tak tick nahi karoge, Reasoning / koi task start nahi karunga.\n"
+                        + countdown_line(now),
+                        reply_markup=kb,
+                    )
 
             # ---- Random Subah & Shaam News (fixed time nahi!) ----
             with LOCK:
@@ -1455,6 +2499,26 @@ def scheduler_loop():
                 ns = dict(state["news_schedule"])
             run_job_once("news_am", ns["morning"], lambda: send_news(label="☀️ SUBAH KI NEWS (Random Digest)", summary_only=True), window_min=15)
             run_job_once("news_pm", ns["evening"], lambda: send_news(label="🌆 SHAAM KI NEWS (Random Digest)", summary_only=True), window_min=15)
+
+            # ---- Calm Midnight Countdown Milestones (10h left @ 2 PM, 2h left @ 10 PM) ----
+            if m_ready and not in_session:
+                for jname, hhmm, hrs_left in COUNTDOWN_MILESTONES:
+                    def _cd_job(h=hrs_left):
+                        pend = len(pending_tasks())
+                        if h == 10:
+                            msg = (
+                                f"⏳ <b>Aaj ke {h} hours bache hain (raat 12 AM tak)</b>\n"
+                                f"Abhi <b>{pend}</b> kaam bache hain — aaram se ek-ek karke karo.\n"
+                                f"Aaj Padha: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b>"
+                            )
+                        else:
+                            msg = (
+                                f"⏳ <b>Aaj ke bas {h} hours bache hain!</b>\n"
+                                f"Jo bacha kaam hai ({pend}) jitna ho sake aaram se karo — koi stress nahi.\n"
+                                f"Aaj Padha: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b>"
+                            )
+                        notify(msg, reply_markup=make_kb([[("📋 List / Report", "show:list")]]))
+                    run_job_once(jname, hhmm, _cd_job, window_min=20)
 
             # ---- Every 3 Hours One-by-One Check-In: 12:00, 15:00, 21:00 (only after morning start) ----
             if m_ready:
@@ -1506,7 +2570,8 @@ def scheduler_loop():
                     "🌆 <b>6 BAJ GAYE — EVENING RESET!</b>\n"
                     "Kitaab band karo! <b>Bahar jao, thoda exercise/walk karo, paani piyo.</b>\n\n"
                     "🧠 <b>15 min Worry Time SHURU</b> — jo bhi tension ya overthinking hai, "
-                    "sirf abhi 15 min soch lo ya mujhe likh do. Baaki poora din dimag sirf kaam par!"
+                    "sirf abhi 15 min soch lo ya mujhe likh do. Baaki poora din dimag sirf kaam par!\n"
+                    + countdown_line(now)
                     + w_txt,
                     reply_markup=kb,
                 )
@@ -1515,7 +2580,7 @@ def scheduler_loop():
 
             # ---- 7:00 PM Catch-Up (6–9 PM slot for any missed day task, incl. UPPSC Chapterwise!) ----
             def catchup_7pm_job():
-                if is_sunday(now) or in_session:
+                if is_sunday(now) or in_session or not m_ready:
                     return
                 with LOCK:
                     tasks = list(state.get("tasks", DEFAULT_TASKS))
@@ -1601,14 +2666,17 @@ def status_text():
         left = int((sess["end_ts"] - time.time()) // 60) + 1
         sess_txt = f"{sess['label']} ({left} min baki)"
     lines = [
-        "🟢 <b>HERMES ONLINE HAI ✅</b>",
+        f"🟢 <b>HERMES ONLINE HAI ✅ — Day {day_number()}</b>",
         "─────────────────────",
+        f"📅 {esc(fmt_date_full(now_ist()))}",
         f"⏱️ Uptime: {up} (~{hrs:.1f} ghante)",
-        f"🕒 Abhi IST: {now_ist().strftime('%d-%b %H:%M:%S')}",
+        f"🕒 Abhi ({esc(state.get('tz_name', 'Asia/Kolkata'))}): {now_ist().strftime('%d-%b %H:%M:%S')}",
+        countdown_line(),
         f"🔔 Auto Reminders: {'🟢 Active' if ALERTS_ACTIVE else '🔴 Paused'}",
         f"📋 Aaj: <b>{done_cnt}/{len(tasks)} Done</b> | Streak: 🔥 {streak} din",
+        f"⏱️ Study Aaj: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Grand Total: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
         f"⏱️ Active Session: {esc(sess_txt)}",
-        f"🔁 Revision Due: {revs_cnt} | 📌 Pending Notes: {notes_cnt}",
+        f"🔁 Revision Due: {revs_cnt} | 📌 Pending Reminders: {notes_cnt}",
         f"📰 Aaj ki Random News: Subah {ns.get('morning', '?')} | Shaam {ns.get('evening', '?')}",
         f"🧠 AI: {esc(GROQ_MODEL)} ({'set ✅' if GROQ_API_KEY else 'missing ❌'})",
         f"💾 Save: {esc(PERSIST_MODE)}",
@@ -1666,22 +2734,49 @@ if bot:
                 except Exception:
                     pass
 
-            # Wake-up button (even if waking up late!)
+            # Wake-up button (even if waking up late!) -> starts 45m morning gate
             elif data == "am:awake":
                 with LOCK:
                     state["awake_today"] = True
                     state["morning_shown_ts"] = time.time()
+                    state["morning_wait_until"] = time.time() + MORNING_WAIT_MIN * 60
+                    state["morning_wait_total_min"] = MORNING_WAIT_MIN
+                    state["morning_wait_notified"] = False
                     save_state()
-                bot.answer_callback_query(call.id, "🙌 Uth gaye! Paani → Exercise → Reasoning")
+                bot.answer_callback_query(call.id, f"🙌 Uth gaye! Day {day_number()} | 45m gate shuru")
                 edit_markup(call, None)
                 msg, kb = build_morning_msg()
                 send(cid, msg, html=True, reply_markup=kb)
+
+            elif data in ("am:plus20", "am:plus10"):
+                extra = 20 if data == "am:plus20" else 10
+                with LOCK:
+                    base_ts = max(time.time(), float(state.get("morning_wait_until", 0) or 0))
+                    state["morning_wait_until"] = base_ts + extra * 60
+                    state["morning_wait_total_min"] = int(state.get("morning_wait_total_min", MORNING_WAIT_MIN) or MORNING_WAIT_MIN) + extra
+                    state["morning_wait_notified"] = False
+                    tot_w = state["morning_wait_total_min"]
+                    save_state()
+                bot.answer_callback_query(call.id, f"⏳ +{extra} min badha diya!")
+                edit_markup(call, None)
+                send(
+                    cid,
+                    f"⏳ Theek hai! Morning wait <b>+{extra} min</b> badha diya (total {tot_w}m).\n"
+                    "Jab tak Paani & Exercise tick nahi karoge, Reasoning / koi task nahi dunga.",
+                    html=True,
+                    reply_markup=make_kb([
+                        [("✅ Paani & Exercise Done → Reasoning", "am:ready")],
+                        [("⏳ +20 min aur", "am:plus20"), ("⏱️ +10 min aur", "am:plus10")],
+                    ]),
+                )
 
             # Morning paani & exercise done -> asks ONLY Reasoning first (no scary list!)
             elif data == "am:ready":
                 with LOCK:
                     state["awake_today"] = True
                     state["morning_ready"] = True
+                    state["morning_wait_until"] = 0
+                    state["morning_wait_notified"] = True
                     state["daily_done"]["water_am"] = True
                     state["daily_done"]["exercise"] = True
                     schedule_next_water()
@@ -1696,6 +2791,8 @@ if bot:
                 with LOCK:
                     state["awake_today"] = True
                     state["morning_ready"] = True
+                    state["morning_wait_until"] = 0
+                    state["morning_wait_notified"] = True
                     state["daily_done"]["water_am"] = True
                     state["daily_done"]["exercise"] = True
                     schedule_next_water()
@@ -1704,21 +2801,34 @@ if bot:
                 start_session("study", "🧩 Reasoning", DEFAULT_SESSION_MIN, add_topic_on_done=True)
                 bot.answer_callback_query(call.id, "⏱️ 45m Reasoning SHURU!")
                 edit_markup(call, None)
-                send(cid, "⏱️ <b>45 min Reasoning SHURU!</b>\nBeech me bilkul shaant rahunga — phone side rakho, <b>RAM bachao!</b>", html=True)
+                send(cid, "⏱️ <b>45 min Reasoning SHURU!</b>\nBeech me bilkul shaant rahunga — phone side rakho, <b>RAM bachao!</b>\n<i>(Agar time kam pade toh likhna: <code>20 min or lagega</code>)</i>", html=True)
 
             # One-by-one quick prompt buttons
             elif data.startswith("qdone:"):
                 tid = data[6:]
+                elapsed_note = ""
                 with LOCK:
                     state["daily_done"][tid] = True
                     t_label = next((t["label"] for t in state["tasks"] if t["id"] == tid), tid)
                     state["daily_logs"].append(f"Done: {t_label}")
                     if tid in state.get("skipped_today", []):
                         state["skipped_today"].remove(tid)
+                    # If a study session is actively running for this task, close & count elapsed time
+                    sess = state.get("active_session")
+                    close_s = None
+                    if sess and sess.get("kind") == "study" and (
+                        match_task_id_from_label(sess.get("label", "")) == tid or sess.get("label") == t_label
+                    ):
+                        close_s = sess
+                        state["active_session"] = None
                     save_state()
-                bot.answer_callback_query(call.id, f"✅ Done: {t_label}")
+                if close_s:
+                    el = int(close_s.get("prior_min", 0)) + max(1, int((time.time() - close_s.get("start_ts", time.time())) // 60))
+                    record_study_minutes(t_label, el, done=True, start_ts=close_s.get("start_ts"))
+                    elapsed_note = f" (+{fmt_duration(el)})"
+                bot.answer_callback_query(call.id, f"✅ Done: {t_label}{elapsed_note}")
                 edit_markup(call, None)
-                msg, kb = build_one_task_msg(f"✅ <b>{esc(t_label)} DONE!</b> Ab next:")
+                msg, kb = build_one_task_msg(f"✅ <b>{esc(t_label)} DONE{elapsed_note}!</b> Ab next:")
                 send(cid, msg, html=True, reply_markup=kb)
 
             elif data.startswith("qgo:"):
@@ -1770,17 +2880,23 @@ if bot:
                 except Exception:
                     pass
 
-            # Next-day note done
+            # Next-day / scheduled reminder done
             elif data.startswith("note:"):
                 nid = data[5:]
+                ntxt = ""
                 with LOCK:
                     for n in state["notes"]:
                         if n["id"] == nid:
                             n["done"] = True
+                            n["done_on"] = today_key()
+                            ntxt = n.get("text", "")
+                            state["daily_logs"].append(f"Reminder Done: {ntxt}")
                             break
                     save_state()
-                bot.answer_callback_query(call.id, "✅ Note done!")
+                bot.answer_callback_query(call.id, "✅ Reminder done!")
                 edit_markup(call, None)
+                if ntxt:
+                    send(cid, f"✅ Reminder complete: <b>{esc(ntxt)}</b>", html=True)
 
             # Start 45-min focus timer
             elif data == "sess:start45":
@@ -1795,36 +2911,55 @@ if bot:
                     last_s = state.get("last_ended_session") or {}
                     label = last_s.get("label", "Study Session")
                     add_flag = bool(last_s.get("add_topic"))
+                    total_min = int(last_s.get("total_min", last_s.get("min", DEFAULT_SESSION_MIN)) or DEFAULT_SESSION_MIN)
+                    s_start_ts = last_s.get("start_ts")
                 if action == "done":
                     matched_tid = match_task_id_from_label(label)
+                    record_study_minutes(label, total_min, done=True, start_ts=s_start_ts)
                     with LOCK:
-                        state["daily_logs"].append(f"Session Done: {label}")
+                        state["daily_logs"].append(f"Session Done: {label} ({fmt_duration(total_min)})")
                         if matched_tid:
                             state["daily_done"][matched_tid] = True
                         state["last_ended_session"] = None
                         save_state()
                     if add_flag:
                         add_topic(label)
-                    bot.answer_callback_query(call.id, "✅ Shabash! Log + Revision queue me saved!")
+                    bot.answer_callback_query(call.id, f"✅ Shabash! +{fmt_duration(total_min)} logged!")
                     edit_markup(call, None)
                     extra = "\n🔁 <b>1-3-7 din revision list</b> me add kar diya!" if add_flag else ""
-                    send(cid, f"✅ Zabardast! <b>{esc(label)}</b> complete!{extra}", html=True)
+                    send(
+                        cid,
+                        f"✅ Zabardast! <b>{esc(label)}</b> complete (<b>+{fmt_duration(total_min)}</b>)!{extra}\n"
+                        f"⏱️ Aaj: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Grand Total: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
+                        html=True,
+                    )
                     # Ask ONLY the next single pending task after finishing!
                     if not is_sunday():
                         nxt_msg, nxt_kb = build_one_task_msg("👉 <b>AB NEXT KAAM:</b>")
                         send(cid, nxt_msg, html=True, reply_markup=nxt_kb)
-                elif action == "more":
-                    start_session("study", label, 15, add_topic_on_done=add_flag)
-                    bot.answer_callback_query(call.id, "⏳ +15 min silent!")
-                    edit_markup(call, None)
-                    send(cid, f"⏳ Theek hai, <b>{esc(label)}</b> ke liye 15 min aur shaant rahunga!", html=True)
-                else:
+                elif action in ("more", "more15", "more20"):
+                    extra_m = 20 if action == "more20" else 15
                     with LOCK:
                         state["last_ended_session"] = None
                         save_state()
-                    bot.answer_callback_query(call.id, "❌ Koi nahi, pending me hai")
+                    start_session("study", label, extra_m, add_topic_on_done=add_flag, prior_min=total_min)
+                    bot.answer_callback_query(call.id, f"⏳ +{extra_m} min silent!")
                     edit_markup(call, None)
-                    send(cid, "Koi baat nahi — rest lo aur 10 min baad wapas hit karo. <b>RAM mat jalao!</b>", html=True)
+                    send(cid, f"⏳ Theek hai, <b>{esc(label)}</b> ke liye <b>+{extra_m} min</b> aur (Total: <b>{fmt_duration(total_min + extra_m)}</b>) — shaant rahunga!", html=True)
+                else:
+                    record_study_minutes(label, total_min, done=False, start_ts=s_start_ts)
+                    with LOCK:
+                        state["daily_logs"].append(f"Session Partial: {label} ({fmt_duration(total_min)})")
+                        state["last_ended_session"] = None
+                        save_state()
+                    bot.answer_callback_query(call.id, f"Counted {fmt_duration(total_min)} (task pending)")
+                    edit_markup(call, None)
+                    send(
+                        cid,
+                        f"Koi baat nahi — <b>{fmt_duration(total_min)}</b> study time count ho gaya (topic pending hai).\n"
+                        f"Aaj: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Rest lo, <b>RAM mat jalao!</b>",
+                        html=True,
+                    )
 
             # Movie gate buttons
             elif data == "movie:yes":
@@ -1909,6 +3044,82 @@ if bot:
                 msg, kb = build_checklist_msg()
                 send(cid, msg, html=True, reply_markup=kb)
 
+            elif data == "show:list":
+                bot.answer_callback_query(call.id, "📋 List & Report")
+                msg, kb = build_today_report()
+                send(cid, msg, html=True, reply_markup=kb)
+
+            elif data == "show:week":
+                bot.answer_callback_query(call.id, "📊 Weekly Report")
+                send(cid, build_week_report(), html=True, reply_markup=make_kb([[("🔄 Reset Day 1", "day:reset"), ("📋 List", "show:list")]]))
+
+            elif data.startswith("brk:"):
+                mins = int(data.split(":", 1)[1])
+                _, end_dt = start_break_mode(mins)
+                bot.answer_callback_query(call.id, f"☕ {fmt_duration(mins)} break ON (no msg)")
+                edit_markup(call, None)
+                send(
+                    cid,
+                    f"☕ <b>Break Mode ON — {fmt_duration(mins)}</b>\n"
+                    f"Abhi se <b>{end_dt.strftime('%H:%M')}</b> tak bilkul <b>NO messages</b>.\n"
+                    "<i>Pehle wapas aao toh likho <code>resume</code>.</i>",
+                    html=True,
+                )
+
+            elif data.startswith("nap:"):
+                mins = int(data.split(":", 1)[1])
+                _, end_dt = start_power_nap(mins)
+                bot.answer_callback_query(call.id, f"😴 {fmt_duration(mins)} nap ON (no msg)")
+                edit_markup(call, None)
+                send(
+                    cid,
+                    f"😴 <b>Power Nap ON — {fmt_duration(mins)}</b>\n"
+                    f"<b>{end_dt.strftime('%H:%M')}</b> tak bilkul <b>NO messages</b> — uske baad pyaar se jaga dunga!\n"
+                    "<i>Pehle utho toh likho <code>resume</code>.</i>",
+                    html=True,
+                )
+
+            elif data == "task:reset":
+                with LOCK:
+                    state["daily_done"] = {}
+                    state["skipped_today"] = []
+                    save_state()
+                bot.answer_callback_query(call.id, "🔄 Tasks reset (hours safe!)")
+                send(
+                    cid,
+                    "🔄 <b>Aaj ke pending tasks reset kar diye!</b>\n"
+                    f"Study hours bilkul safe hain (<b>{fmt_duration(state.get('study_minutes_today', 0))}</b> aaj, <b>{fmt_duration(state.get('total_study_minutes', 0))}</b> grand total).",
+                    html=True,
+                    reply_markup=main_reply_kb(),
+                )
+
+            elif data == "day:reset":
+                bot.answer_callback_query(call.id, "Confirm Day 1 reset")
+                kb = make_kb([[("✅ Haan, aaj se Day 1 karo", "day:reset_yes"), ("❌ Cancel", "day:cancel")]])
+                send(
+                    cid,
+                    f"🔄 <b>Aaj ({esc(fmt_date_full(now_ist()))}) se Day 1 set karna hai?</b>\n"
+                    f"<i>Abhi Day {day_number()} chal raha hai. History aur Grand Total ({fmt_duration(state.get('total_study_minutes', 0))}) safe rahenge.</i>",
+                    html=True,
+                    reply_markup=kb,
+                )
+
+            elif data == "day:reset_yes":
+                reset_day_counter()
+                bot.answer_callback_query(call.id, "✅ Aaj se Day 1 set!")
+                edit_markup(call, None)
+                send(
+                    cid,
+                    f"✅ <b>Done! Aaj ({esc(fmt_date_full(now_ist()))}) se Day 1 start ho gaya!</b>\n"
+                    f"Grand Total safe hai: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
+                    html=True,
+                    reply_markup=main_reply_kb(),
+                )
+
+            elif data == "day:cancel":
+                bot.answer_callback_query(call.id, "Cancel")
+                edit_markup(call, None)
+
         except Exception as e:
             print(f"Callback error: {e}")
 
@@ -1920,23 +3131,180 @@ if bot:
     @owner_only
     def send_welcome(message):
         bot.reply_to(message, (
-            "⚡ <b>Hermes — Personal Routine & Study Coach</b>\n"
-            "<i>9:00 AM – 1:00 AM | RAM Mat Jalao!</i>\n\n"
+            f"⚡ <b>Hermes — Personal Routine & Study Coach (Day {day_number()})</b>\n"
+            f"📅 {esc(fmt_date_full(now_ist()))}\n"
+            f"{countdown_line()}\n\n"
             "<b>🗣️ Seedha likho (commands ki zaroorat nahi):</b>\n"
-            "• <i>\"pyq mixed paper karne jaa raha\"</i> → 45m silent + auto check\n"
-            "• <i>\"movie dekhunga\"</i> → tasks yaad dilayega + 2h baad reminder\n"
-            "• <i>\"kal yaad dilana mock test\"</i> → kal subah 9 baje top par\n"
-            "• <i>\"tension: ...\"</i> → 6 PM Worry Time ke liye park\n\n"
-            "<b>📋 Tasks & Study:</b>\n"
-            "<code>/today</code>, <code>/addtask text</code>, <code>/deltask num</code>\n"
-            "<code>/focus [min] [topic]</code> (default 45m)\n"
-            "<code>/topic naam</code> (1-3-7 rev), <code>/revise</code>\n"
-            "<code>/low</code> (Rescue mode), <code>/week</code> (7-din report)\n"
-            "<code>/note text</code>, <code>/notes</code>, <code>/worry text</code>, <code>/log [text]</code>\n"
-            "<code>/setexam YYYY-MM-DD UPPSC</code>\n\n"
-            "<b>📰 Extra:</b> <code>/news</code>, <code>/summary</code>, <code>/weather city</code>, <code>/setcity city</code>\n"
-            "<b>⚙️ System:</b> <code>/status</code>, <code>/pause</code>, <code>/resume</code>, <code>/clear</code>"
-        ), parse_mode="HTML")
+            "• <i>\"list\"</i> / <i>\"report\"</i> → aaj ke hours, total, done, bache kaam & reminders\n"
+            "• <i>\"break 2\"</i> / <i>\"break 3\"</i> → 2–3 ghante NO messages\n"
+            "• <i>\"20 min or lagega\"</i> → morning wait / active session extend\n"
+            "• <i>\"kal 5 baje market jaa ke book lana yaad dilana\"</i>\n"
+            "• <i>\"5 Jan phone recharge karna hai yaad dilana\"</i>\n"
+            "• <i>\"2 ghante polity padha\"</i> → study hours add\n"
+            "• <i>\"reset task\"</i> → tasks clear (hours safe) | <i>\"reset\"</i> → aaj se Day 1\n"
+            "• <i>\"pyq mixed paper karne jaa raha\"</i> → 45m silent + auto check\n\n"
+            "<b>📋 Commands:</b>\n"
+            "<code>/list</code>, <code>/report</code>, <code>/today</code>, <code>/week</code>\n"
+            "<code>/break [hrs]</code>, <code>/resume</code>, <code>/extend [min]</code>, <code>/time</code>\n"
+            "<code>/remind [date/din] text</code>, <code>/notes</code>, <code>/addtime [min] [topic]</code>\n"
+            "<code>/resettask</code>, <code>/resetday</code>, <code>/setstart YYYY-MM-DD</code>, <code>/settz Asia/Kolkata</code>\n"
+            "<code>/focus [min] [topic]</code>, <code>/topic naam</code>, <code>/revise</code>, <code>/log [text]</code>\n"
+            "<code>/addtask text</code>, <code>/deltask num</code>, <code>/setexam YYYY-MM-DD UPPSC</code>\n"
+            "<code>/news</code>, <code>/summary</code>, <code>/weather city</code>, <code>/status</code>, <code>/pause</code>, <code>/resume</code>"
+        ), parse_mode="HTML", reply_markup=main_reply_kb())
+
+    @bot.message_handler(commands=['list', 'report'])
+    @owner_only
+    def report_cmd(message):
+        msg, kb = build_today_report()
+        send(message.chat.id, msg, html=True, reply_markup=kb)
+
+    @bot.message_handler(commands=['time', 'timer'])
+    @owner_only
+    def time_cmd(message):
+        d_now = now_ist()
+        send(
+            message.chat.id,
+            f"🗓️ <b>Day {day_number(d_now)}</b> — {esc(fmt_date_full(d_now))}\n"
+            f"{countdown_line(d_now)}\n"
+            f"⏱️ Aaj: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Grand Total: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
+            html=True,
+            reply_markup=main_reply_kb(),
+        )
+
+    @bot.message_handler(commands=['nap'])
+    @owner_only
+    def nap_cmd(message):
+        a = arg_of(message)
+        if not a:
+            kb = make_kb([
+                [("😴 20 min Nap", "nap:20"), ("😴 30 min Nap", "nap:30")],
+                [("😴 45 min Nap", "nap:45"), ("😴 1 hr Nap", "nap:60")],
+            ])
+            send(message.chat.id, "😴 <b>Kitne min ka Power Nap?</b>", html=True, reply_markup=kb)
+            return
+        dur = max(5, min(180, int(a) if a.isdigit() else extract_duration_min(a, 30)))
+        _, end_dt = start_power_nap(dur)
+        send(message.chat.id, f"😴 <b>Power Nap ON — {fmt_duration(dur)}</b> ({end_dt.strftime('%H:%M')} tak NO messages).", html=True)
+
+    @bot.message_handler(commands=['break'])
+    @owner_only
+    def break_cmd(message):
+        a = arg_of(message)
+        if not a:
+            kb = make_kb([[("☕ 1 hr Break", "brk:60"), ("☕ 2 hr Break", "brk:120"), ("☕ 3 hr Break", "brk:180")]])
+            send(message.chat.id, "☕ <b>Kitne hours ka break chahiye?</b>", html=True, reply_markup=kb)
+            return
+        dur = extract_break_minutes(f"break {a}") or 120
+        _, end_dt = start_break_mode(dur)
+        send(message.chat.id, f"☕ <b>Break Mode ON — {fmt_duration(dur)}</b> ({end_dt.strftime('%H:%M')} tak NO messages).", html=True)
+
+    @bot.message_handler(commands=['extend'])
+    @owner_only
+    def extend_cmd(message):
+        a = arg_of(message)
+        extra = int(a) if a.isdigit() else EXTEND_STEP_MIN
+        res = extend_active_or_morning(extra)
+        if res:
+            send(message.chat.id, res, html=True)
+        else:
+            bot.reply_to(message, "Abhi koi active study session ya morning timer nahi chal raha.")
+
+    @bot.message_handler(commands=['addtime'])
+    @owner_only
+    def addtime_cmd(message):
+        a = arg_of(message)
+        parts = a.split(maxsplit=1) if a else []
+        if not parts or not parts[0].isdigit():
+            bot.reply_to(message, "Use: /addtime 60 Polity revision  (minutes me)")
+            return
+        mins = max(1, min(720, int(parts[0])))
+        lbl = parts[1] if len(parts) > 1 else "Manual Study"
+        record_study_minutes(lbl, mins, done=True)
+        with LOCK:
+            state["daily_logs"].append(f"Study: {lbl} ({fmt_duration(mins)})")
+            save_state()
+        send(
+            message.chat.id,
+            f"⏱️ <b>+{fmt_duration(mins)}</b> add ho gaya ({esc(lbl)})!\n"
+            f"Aaj: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Grand Total: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
+            html=True,
+        )
+
+    @bot.message_handler(commands=['resetday'])
+    @owner_only
+    def resetday_cmd(message):
+        reset_day_counter()
+        send(
+            message.chat.id,
+            f"✅ <b>Aaj ({esc(fmt_date_full(now_ist()))}) se Day 1 set kar diya!</b>\n"
+            f"Grand Total safe hai: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
+            html=True,
+            reply_markup=main_reply_kb(),
+        )
+
+    @bot.message_handler(commands=['resettask'])
+    @owner_only
+    def resettask_cmd(message):
+        with LOCK:
+            state["daily_done"] = {}
+            state["skipped_today"] = []
+            save_state()
+        send(
+            message.chat.id,
+            "🔄 <b>Aaj ke pending tasks reset!</b>\n"
+            f"Study hours safe hain: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> aaj | <b>{fmt_duration(state.get('total_study_minutes', 0))}</b> total.",
+            html=True,
+            reply_markup=main_reply_kb(),
+        )
+
+    @bot.message_handler(commands=['setstart'])
+    @owner_only
+    def setstart_cmd(message):
+        a = arg_of(message)
+        try:
+            d = datetime.date.fromisoformat(a)
+        except Exception:
+            bot.reply_to(message, "Use: /setstart 2026-12-29")
+            return
+        with LOCK:
+            state["day_counter_start"] = d.isoformat()
+            save_state()
+        send(
+            message.chat.id,
+            f"✅ Day 1 start date set: <b>{d.isoformat()}</b>\nAaj: <b>Day {day_number()}</b>",
+            html=True,
+        )
+
+    @bot.message_handler(commands=['settz'])
+    @owner_only
+    def settz_cmd(message):
+        a = arg_of(message)
+        try:
+            pytz.timezone(a)
+        except Exception:
+            bot.reply_to(message, "Galat timezone. Example: /settz Asia/Kolkata")
+            return
+        with LOCK:
+            state["tz_name"] = a
+            save_state()
+        send(message.chat.id, f"✅ Timezone set: <b>{esc(a)}</b>\nAbhi: {now_ist().strftime('%A, %d %b %Y %H:%M')}", html=True)
+
+    @bot.message_handler(commands=['remind'])
+    @owner_only
+    def remind_cmd(message):
+        a = arg_of(message)
+        if not a:
+            bot.reply_to(message, "Use: /remind kal 5 baje market jaa ke book lana  OR  /remind 5 Jan phone recharge")
+            return
+        rem = parse_reminder_intent(f"yaad dilana {a}")
+        if rem:
+            due_day, due_time, txt = rem
+        else:
+            due_day, due_time, txt = tomorrow_key(), None, a
+        add_reminder_item(txt, due_day, due_time)
+        t_part = f" at <b>{esc(due_time)}</b>" if due_time else ""
+        send(message.chat.id, f"📌 Reminder save!\n• <b>{esc(txt)}</b>\n🗓️ {due_day}{t_part}", html=True)
 
     @bot.message_handler(commands=['today', 'tasks'])
     @owner_only
@@ -2019,10 +3387,13 @@ if bot:
         if not a:
             bot.reply_to(message, "Use: /note Kal subah mock test dena hai")
             return
-        with LOCK:
-            state["notes"].append({"id": uuid.uuid4().hex[:6], "text": a[:250], "due_day": tomorrow_key(), "done": False})
-            save_state()
-        bot.reply_to(message, f"📌 Kal subah 9:00 AM par yaad dilaunga: {a}")
+        rem = parse_reminder_intent(f"yaad dilana {a}")
+        due_day = rem[0] if rem else tomorrow_key()
+        due_time = rem[1] if rem else None
+        txt = rem[2] if rem else a[:250]
+        add_reminder_item(txt, due_day, due_time)
+        t_part = f" ({due_time})" if due_time else ""
+        bot.reply_to(message, f"📌 Reminder save ({due_day}{t_part}): {txt}")
 
     @bot.message_handler(commands=['notes'])
     @owner_only
@@ -2030,12 +3401,13 @@ if bot:
         with LOCK:
             ns = [n for n in state.get("notes", []) if not n.get("done")]
         if not ns:
-            bot.reply_to(message, "Koi pending note nahi hai.")
+            bot.reply_to(message, "Koi pending reminder/note nahi hai.")
             return
-        lines = ["📌 <b>Pending Notes:</b>"]
+        lines = ["📌 <b>Pending Reminders:</b>"]
         rows = []
-        for n in ns[:10]:
-            lines.append(f"• ({n['due_day']}) {esc(n['text'])}")
+        for n in sorted(ns, key=lambda x: x.get("due_day", ""))[:12]:
+            t_tag = f" {n['due_time']}" if n.get("due_time") else ""
+            lines.append(f"• ({n['due_day']}{t_tag}) {esc(n['text'])}")
             rows.append([(f"✅ Done: {n['text'][:28]}", f"note:{n['id']}")])
         send(message.chat.id, "\n".join(lines), html=True, reply_markup=make_kb(rows))
 
@@ -2150,8 +3522,12 @@ if bot:
     def resume_cmd(message):
         global ALERTS_ACTIVE
         ALERTS_ACTIVE = True
-        save_state()
-        bot.reply_to(message, "▶️ Auto reminders resume.")
+        with LOCK:
+            sess = state.get("active_session")
+            if sess and sess.get("kind") in ("break", "mute", "nap"):
+                state["active_session"] = None
+            save_state()
+        bot.reply_to(message, "▶️ Auto reminders resume (break/nap bhi clear).", reply_markup=main_reply_kb())
 
     @bot.message_handler(commands=['clear'])
     @owner_only
