@@ -350,7 +350,8 @@ def record_user_note(text, max_items=40):
         state["said_today"] = arr[-max_items:]
         save_state()
 
-def record_study_minutes(label, minutes, done=True, start_ts=None):
+def record_study_minutes(label, minutes, done=True, start_ts=None, task_id=None, replace_task_time=False):
+    """Logs study minutes without double-counting per task_id."""
     mins = max(1, int(round(minutes or 0)))
     end_dt = now_ist()
     if start_ts:
@@ -361,18 +362,100 @@ def record_study_minutes(label, minutes, done=True, start_ts=None):
     else:
         start_dt = end_dt - datetime.timedelta(minutes=mins)
     with LOCK:
-        state["study_minutes_today"] = int(state.get("study_minutes_today", 0) or 0) + mins
-        state["total_study_minutes"] = int(state.get("total_study_minutes", 0) or 0) + mins
-        state.setdefault("sessions_today", []).append({
-            "label": str(label)[:80],
-            "min": mins,
-            "done": bool(done),
-            "start_hhmm": start_dt.strftime("%H:%M"),
-            "end_hhmm": end_dt.strftime("%H:%M"),
-        })
-        state["sessions_today"] = state["sessions_today"][-40:]
+        tmap = state.setdefault("task_minutes_today", {})
+        if task_id:
+            prev = int(tmap.get(task_id, 0) or 0)
+            if prev > 0 and not replace_task_time:
+                return 0
+            delta = mins - prev
+            tmap[task_id] = mins
+        else:
+            delta = mins
+
+        state["study_minutes_today"] = max(0, int(state.get("study_minutes_today", 0) or 0) + delta)
+        state["total_study_minutes"] = max(0, int(state.get("total_study_minutes", 0) or 0) + delta)
+        sessions = state.setdefault("sessions_today", [])
+        if task_id and replace_task_time:
+            updated = False
+            for s in reversed(sessions):
+                if s.get("task_id") == task_id:
+                    s["min"] = mins
+                    s["label"] = str(label)[:80]
+                    s["done"] = bool(done)
+                    s["end_hhmm"] = end_dt.strftime("%H:%M")
+                    updated = True
+                    break
+            if not updated:
+                sessions.append({
+                    "label": str(label)[:80],
+                    "min": mins,
+                    "done": bool(done),
+                    "task_id": task_id,
+                    "start_hhmm": start_dt.strftime("%H:%M"),
+                    "end_hhmm": end_dt.strftime("%H:%M"),
+                })
+        else:
+            sessions.append({
+                "label": str(label)[:80],
+                "min": mins,
+                "done": bool(done),
+                "task_id": task_id or "",
+                "start_hhmm": start_dt.strftime("%H:%M"),
+                "end_hhmm": end_dt.strftime("%H:%M"),
+            })
+        state["sessions_today"] = sessions[-40:]
         save_state()
-    return mins
+    return delta
+
+def remove_task_study_minutes(task_id):
+    """Removes auto-recorded study time when a user unchecks a task."""
+    with LOCK:
+        tmap = state.setdefault("task_minutes_today", {})
+        prev = int(tmap.pop(task_id, 0) or 0)
+        if prev > 0:
+            state["study_minutes_today"] = max(0, int(state.get("study_minutes_today", 0) or 0) - prev)
+            state["total_study_minutes"] = max(0, int(state.get("total_study_minutes", 0) or 0) - prev)
+            sessions = state.get("sessions_today", [])
+            for i in range(len(sessions) - 1, -1, -1):
+                if sessions[i].get("task_id") == task_id:
+                    sessions.pop(i)
+                    break
+            save_state()
+    return prev
+
+def is_study_task_id(tid):
+    with LOCK:
+        task = next((t for t in state.get("tasks", DEFAULT_TASKS) if t["id"] == tid), None)
+    if not task:
+        return False
+    return get_task_slot(task) in ("day", "night")
+
+def backfill_ticked_study_minutes():
+    """One-time migration: gives 45m to already-ticked study tasks if today's time is still 0."""
+    with LOCK:
+        tmap = state.setdefault("task_minutes_today", {})
+        if tmap or int(state.get("study_minutes_today", 0) or 0) > 0:
+            return 0
+        done_map = state.get("daily_done", {})
+        tasks = list(state.get("tasks", DEFAULT_TASKS))
+        added = 0
+        for t in tasks:
+            if done_map.get(t["id"]) and get_task_slot(t) in ("day", "night"):
+                tmap[t["id"]] = DEFAULT_SESSION_MIN
+                state["sessions_today"].append({
+                    "label": t["label"][:80],
+                    "min": DEFAULT_SESSION_MIN,
+                    "done": True,
+                    "task_id": t["id"],
+                    "start_hhmm": "",
+                    "end_hhmm": now_ist().strftime("%H:%M"),
+                })
+                added += DEFAULT_SESSION_MIN
+        if added > 0:
+            state["study_minutes_today"] = added
+            state["total_study_minutes"] = int(state.get("total_study_minutes", 0) or 0) + added
+            save_state()
+        return added
 
 def main_reply_kb():
     """Always-handy inline keyboard with List, Report, Reset Day, Break."""
@@ -525,6 +608,7 @@ DEFAULT_STATE = {
     "current_day": "",
     "day_counter_start": "",   # YYYY-MM-DD for Day 1 (e.g., today Tuesday -> Day 1)
     "daily_done": {},          # {task_id: True}
+    "task_minutes_today": {},  # {task_id: int_minutes} -> 45m default per study task, prevents double counting
     "study_minutes_today": 0,  # total study minutes logged today
     "total_study_minutes": 0,  # running cumulative study minutes across all days
     "sessions_today": [],      # [{"label": str, "min": int, "done": bool, "start_hhmm": str, "end_hhmm": str}]
@@ -618,6 +702,9 @@ def load_state():
             state["tasks"] = copy.deepcopy(DEFAULT_TASKS) + custom
         if not state.get("day_counter_start"):
             state["day_counter_start"] = today_key()
+        if not isinstance(state.get("task_minutes_today"), dict):
+            state["task_minutes_today"] = {}
+        backfill_ticked_study_minutes()
         if not state.get("total_study_minutes") and isinstance(state.get("history"), dict):
             hist_mins = sum(int(h.get("study_minutes", 0) or 0) for h in state["history"].values())
             state["total_study_minutes"] = hist_mins + int(state.get("study_minutes_today", 0) or 0)
@@ -807,6 +894,7 @@ def roll_day(dt=None):
         state["current_day"] = day
         ensure_day_counter_start(dt)
         state["daily_done"] = {}
+        state["task_minutes_today"] = {}
         state["study_minutes_today"] = 0
         state["sessions_today"] = []
         state["said_today"] = []
@@ -1253,7 +1341,12 @@ def build_today_report(dt=None):
             lines.append("🌅 Morning Gate: Paani & Exercise tick pending")
 
     if done_list:
-        lines.append("\n<b>✅ Pura Ho Gaya:</b>\n" + "\n".join(f"• {esc(x)}" for x in done_list))
+        lines.append("\n<b>✅ Pura Ho Gaya:</b>")
+        tmap = state.get("task_minutes_today", {})
+        for t in tasks:
+            if done_map.get(t["id"]):
+                tm = f" ({fmt_duration(tmap[t['id']])})" if tmap.get(t["id"]) else ""
+                lines.append(f"• {esc(t['label'])}{tm}")
     if pending_list and not is_sunday(dt):
         lines.append("\n<b>⬜ Bacha Hua (Pending):</b>\n" + "\n".join(f"• {esc(x)}" for x in pending_list))
     if sessions:
@@ -1276,12 +1369,21 @@ def build_today_report(dt=None):
     elif said:
         lines.append("\n<b>💬 Aaj Kya Bola Tha:</b>\n" + "\n".join(f"• {esc(x)}" for x in said[-6:]))
 
-    kb = make_kb([
-        [("📋 Tasks Checklist", "show:tasks"), ("📊 Weekly Report", "show:week")],
-        [("☕ Break 2h", "brk:120"), ("☕ Break 3h", "brk:180")],
-        [("🔄 Reset Task", "task:reset"), ("🔄 Reset Day 1", "day:reset")],
-    ])
-    return "\n".join(lines), kb
+    lines.append("\n<i>Neeche se ek saath 2-3 tasks tick/uncheck kar sakte ho (har study task = 45m, ya likho \"code 1 hour\").</i>")
+
+    # Full 1-tap tick buttons for every task right inside /list (in-place refresh via lt:)
+    kb_rows = []
+    if not is_sunday(dt):
+        tmap = state.get("task_minutes_today", {})
+        for t in tasks:
+            ok = bool(done_map.get(t["id"]))
+            tm = f" ({fmt_duration(tmap[t['id']])})" if ok and tmap.get(t["id"]) else ""
+            btn_txt = f"{'✅' if ok else '⬜'} {t['label']}{tm}"
+            kb_rows.append([(btn_txt[:44], f"lt:{t['id']}")])
+    kb_rows.append([("📋 Tasks Checklist", "show:tasks"), ("📊 Weekly Report", "show:week")])
+    kb_rows.append([("☕ Break 2h", "brk:120"), ("☕ Break 3h", "brk:180")])
+    kb_rows.append([("🔄 Reset Task", "task:reset"), ("🔄 Reset Day 1", "day:reset")])
+    return "\n".join(lines), make_kb(kb_rows)
 
 def build_day_wrap_msg():
     dt = now_ist()
@@ -1749,9 +1851,9 @@ def extend_active_or_morning(extra_min=EXTEND_STEP_MIN):
 
 def extract_duration_min(text, default_min=DEFAULT_SESSION_MIN):
     t = text.lower()
-    m = re.search(r"(\d+)\s*(?:ghante|ghanta|hour|hours|hr|hrs)\b", t)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:ghante|ghanta|hour|hours|hr|hrs)\b", t)
     if m:
-        return max(5, min(720, int(m.group(1)) * 60))
+        return max(5, min(720, int(round(float(m.group(1)) * 60))))
     m = re.search(r"(\d+)\s*(?:min|mins|minute|minutes|m)\b", t)
     if m:
         return max(5, min(720, int(m.group(1))))
@@ -2197,22 +2299,40 @@ def route_intent(message):
         )
         return True
 
-    # 2b. Log completed manual study time ("2 ghante polity padha", "45 min reasoning kiya")
-    if re.search(r"\b(\d+\s*(?:ghante|ghanta|hour|hours|hr|hrs|min|mins|minute|minutes))\b", t) and \
-       re.search(r"\b(padha|padh\s+liya|kiya|complete|done|khatam|nipata|solved)\b", t) and \
-       not re.search(r"\b(ja\s+raha|jaa\s+raha|start|shuru|baith|lagega)\b", t):
+    # 2b. Log completed study time ("polity 1 hour", "code 1.5 hours", "2 ghante polity padha", "45 min reasoning kiya")
+    has_dur = bool(re.search(r"\b(\d+(?:\.\d+)?\s*(?:ghante|ghanta|hour|hours|hr|hrs|min|mins|minute|minutes))\b", t))
+    has_past = bool(re.search(r"\b(padha|padh\s+liya|kiya|complete|done|khatam|nipata|solved)\b", t))
+    matched_subj_tid = match_task_id_from_label(t)
+    is_future_or_other = bool(re.search(r"\b(ja\s+raha|jaa\s+raha|start|shuru|baith|lagega|yaad|kal|parso|nap|break|movie)\b", t))
+    if has_dur and not is_future_or_other and (has_past or matched_subj_tid):
         mins = extract_duration_min(text, 0)
         if 5 <= mins <= 720:
-            record_study_minutes(text[:80], mins, done=True)
-            with LOCK:
-                state["daily_logs"].append(text[:200])
-                save_state()
-            send(
-                cid,
-                f"⏱️ Save! <b>+{fmt_duration(mins)}</b> add ho gaya.\n"
-                f"Aaj: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Grand Total: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
-                html=True,
-            )
+            if matched_subj_tid and is_study_task_id(matched_subj_tid):
+                with LOCK:
+                    t_label = next((tk["label"] for tk in state["tasks"] if tk["id"] == matched_subj_tid), text[:60])
+                    prev_m = int(state.get("task_minutes_today", {}).get(matched_subj_tid, 0) or 0)
+                    state["daily_done"][matched_subj_tid] = True
+                    state["daily_logs"].append(f"{t_label}: {fmt_duration(mins)} ({text[:80]})")
+                    save_state()
+                delta = record_study_minutes(t_label, mins, done=True, task_id=matched_subj_tid, replace_task_time=True)
+                adj_note = f" (pehle {fmt_duration(prev_m)} tha → ab {fmt_duration(mins)})" if prev_m > 0 else f" (+{fmt_duration(delta)})"
+                send(
+                    cid,
+                    f"✅ <b>{esc(t_label)}</b> — <b>{fmt_duration(mins)}</b> set{adj_note}!\n"
+                    f"⏱️ Aaj: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Grand Total: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
+                    html=True,
+                )
+            else:
+                record_study_minutes(text[:80], mins, done=True)
+                with LOCK:
+                    state["daily_logs"].append(text[:200])
+                    save_state()
+                send(
+                    cid,
+                    f"⏱️ Save! <b>+{fmt_duration(mins)}</b> add ho gaya.\n"
+                    f"Aaj: <b>{fmt_duration(state.get('study_minutes_today', 0))}</b> | Grand Total: <b>{fmt_duration(state.get('total_study_minutes', 0))}</b>",
+                    html=True,
+                )
             return True
 
     # 3. Park worry / tension for 6 PM Worry Time
@@ -2717,18 +2837,30 @@ if bot:
         roll_day()
 
         try:
-            # Toggle task
-            if data.startswith("t:"):
-                tid = data[2:]
+            # Toggle task (t: refreshes /today, lt: refreshes /list — both auto-count 45m/study task!)
+            if data.startswith("t:") or data.startswith("lt:"):
+                is_list_view = data.startswith("lt:")
+                tid = data[3:] if is_list_view else data[2:]
+                time_note = ""
                 with LOCK:
                     cur = bool(state["daily_done"].get(tid))
-                    state["daily_done"][tid] = not cur
+                    new_val = not cur
+                    state["daily_done"][tid] = new_val
                     t_label = next((t["label"] for t in state["tasks"] if t["id"] == tid), tid)
-                    if not cur:
+                    if new_val:
                         state["daily_logs"].append(f"Done: {t_label}")
                     save_state()
-                bot.answer_callback_query(call.id, f"{'✅ Done!' if not cur else '⬜ Unchecked'}: {t_label}")
-                msg, kb = build_checklist_msg()
+                if is_study_task_id(tid):
+                    if new_val:
+                        added = record_study_minutes(t_label, DEFAULT_SESSION_MIN, done=True, task_id=tid, replace_task_time=False)
+                        if added > 0:
+                            time_note = f" (+{fmt_duration(added)})"
+                    else:
+                        removed = remove_task_study_minutes(tid)
+                        if removed > 0:
+                            time_note = f" (-{fmt_duration(removed)})"
+                bot.answer_callback_query(call.id, f"{'✅ Done!' if new_val else '⬜ Unchecked'}: {t_label}{time_note}")
+                msg, kb = build_today_report() if is_list_view else build_checklist_msg()
                 try:
                     bot.edit_message_text(msg, cid, call.message.message_id, parse_mode="HTML", reply_markup=kb)
                 except Exception:
@@ -2824,8 +2956,16 @@ if bot:
                     save_state()
                 if close_s:
                     el = int(close_s.get("prior_min", 0)) + max(1, int((time.time() - close_s.get("start_ts", time.time())) // 60))
-                    record_study_minutes(t_label, el, done=True, start_ts=close_s.get("start_ts"))
-                    elapsed_note = f" (+{fmt_duration(el)})"
+                    mins_to_log = max(DEFAULT_SESSION_MIN, el) if el < 10 else el
+                    if is_study_task_id(tid):
+                        delta = record_study_minutes(t_label, mins_to_log, done=True, start_ts=close_s.get("start_ts"), task_id=tid, replace_task_time=True)
+                    else:
+                        delta = record_study_minutes(t_label, mins_to_log, done=True, start_ts=close_s.get("start_ts"))
+                    elapsed_note = f" (+{fmt_duration(delta)})" if delta > 0 else f" ({fmt_duration(mins_to_log)})"
+                elif is_study_task_id(tid):
+                    delta = record_study_minutes(t_label, DEFAULT_SESSION_MIN, done=True, task_id=tid, replace_task_time=False)
+                    if delta > 0:
+                        elapsed_note = f" (+{fmt_duration(delta)})"
                 bot.answer_callback_query(call.id, f"✅ Done: {t_label}{elapsed_note}")
                 edit_markup(call, None)
                 msg, kb = build_one_task_msg(f"✅ <b>{esc(t_label)} DONE{elapsed_note}!</b> Ab next:")
@@ -2915,7 +3055,10 @@ if bot:
                     s_start_ts = last_s.get("start_ts")
                 if action == "done":
                     matched_tid = match_task_id_from_label(label)
-                    record_study_minutes(label, total_min, done=True, start_ts=s_start_ts)
+                    if matched_tid and is_study_task_id(matched_tid):
+                        record_study_minutes(label, total_min, done=True, start_ts=s_start_ts, task_id=matched_tid, replace_task_time=True)
+                    else:
+                        record_study_minutes(label, total_min, done=True, start_ts=s_start_ts)
                     with LOCK:
                         state["daily_logs"].append(f"Session Done: {label} ({fmt_duration(total_min)})")
                         if matched_tid:
