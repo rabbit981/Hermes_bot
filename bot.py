@@ -1239,6 +1239,8 @@ def build_today_report(dt=None):
         kind = sess.get("kind")
         if kind == "break":
             lines.append(f"☕ <b>Break Mode ON</b> ({left} min bache — NO messages)")
+        elif kind == "nap":
+            lines.append(f"😴 <b>Power Nap ON</b> ({left} min bache — NO messages)")
         elif kind == "mute":
             lines.append(f"🤫 <b>Quiet Mode ON</b> ({left} min bache)")
         else:
@@ -1694,6 +1696,25 @@ def start_break_mode(duration_min):
         save_state()
     return now_dt, end_dt
 
+def start_power_nap(duration_min=30):
+    duration_min = max(5, min(180, int(duration_min)))
+    now_dt = now_ist()
+    end_dt = now_dt + datetime.timedelta(minutes=duration_min)
+    start_session("nap", f"Power Nap ({fmt_duration(duration_min)})", duration_min, add_topic_on_done=False)
+    with LOCK:
+        state["daily_logs"].append(f"Power Nap: {fmt_duration(duration_min)} ({now_dt.strftime('%H:%M')}–{end_dt.strftime('%H:%M')})")
+        save_state()
+    return now_dt, end_dt
+
+def is_power_nap_intent(t):
+    if re.search(r"\b(power\s*nap|nap|jhapki)\b", t):
+        return True
+    if re.search(r"\b(neend\s+aa\s+rahi|thoda\s+so\s+raha|so\s+raha\s+h[ou]+n|sone\s+ja\s+raha|sone\s+jaa\s+raha)\b", t):
+        # Avoid hijacking the 1-2 AM Sleep Gate
+        if now_ist().hour not in (1, 2):
+            return True
+    return False
+
 def extend_active_or_morning(extra_min=EXTEND_STEP_MIN):
     """Extends running study session, recently expired study session, or 45-min morning gate."""
     extra_min = max(5, min(180, int(extra_min)))
@@ -1963,7 +1984,7 @@ def is_mute_intent(t):
 def is_movie_intent(t):
     ent_words = ["movie", "film", "cinema", "web series", "webseries", "series", "netflix",
                  "youtube", "game", "gaming", "bgmi", "cricket match", "match dekh"]
-    go_words = ["dekh", "khel", "lagane", "chala", "watch", "start", "jaa", "ja raha", "ja rha"]
+    go_words = ["dekh", "khel", "lagane", "chala", "watch", "start", "jaa", "ja raha", "ja rha", "baith"]
     return any(w in t for w in ent_words) and any(g in t for g in go_words)
 
 def is_study_session_intent(t):
@@ -2022,7 +2043,7 @@ def route_intent(message):
         send(cid, "🧠 Samajh gaya, Worry Time me rakh liya. Ab halka feel karo — 15 min baad yaad dila dunga!")
         return True
 
-    if awaiting_wrap and not parse_reminder_intent(text) and not t.startswith("/") and not re.match(r"^(?:list|report|reset|rest|timer|break|resume)\b", t):
+    if awaiting_wrap and not parse_reminder_intent(text) and not t.startswith("/") and not re.match(r"^(?:list|report|reset|rest|timer|break|resume|nap|power\s*nap|movie)\b", t):
         with LOCK:
             wday = state.get("wrap_target_day") or today_key()
             if wday == today_key():
@@ -2087,19 +2108,42 @@ def route_intent(message):
         )
         return True
 
-    # 0c. Resume from break early
-    if re.match(r"^(?:resume|break\s+khatam|break\s+off|wapas\s+aa\s+gaya)$", t):
+    # 0c. Resume from break / power nap / mute early
+    if re.match(r"^(?:resume|break\s+khatam|break\s+off|wapas\s+aa\s+gaya|nap\s+khatam)$", t):
         with LOCK:
             sess = state.get("active_session")
-            if sess and sess.get("kind") in ("break", "mute"):
+            if sess and sess.get("kind") in ("break", "mute", "nap"):
+                was_kind = sess.get("kind")
                 state["active_session"] = None
                 save_state()
                 was_break = True
             else:
+                was_kind = ""
                 was_break = False
         if was_break:
-            send(cid, "▶️ <b>Break khatam!</b> Reminders wapas active hain.", html=True, reply_markup=main_reply_kb())
+            lbl = "Power Nap" if was_kind == "nap" else "Break"
+            send(cid, f"▶️ <b>{lbl} khatam!</b> Reminders wapas active hain.", html=True, reply_markup=main_reply_kb())
             return True
+
+    # 0c2. Power Nap ("power nap", "20 min nap", "30 min so raha", "neend aa rahi hai")
+    if is_power_nap_intent(t):
+        has_num = bool(re.search(r"\d+\s*(?:min|mins|minute|minutes|m|ghante|ghanta|hour|hours|hr|hrs)\b", t))
+        if has_num:
+            dur = max(5, min(180, extract_duration_min(text, 30)))
+            _, end_dt = start_power_nap(dur)
+            send(
+                cid,
+                f"😴 <b>Power Nap ON — {fmt_duration(dur)}</b>\n"
+                f"<b>{end_dt.strftime('%H:%M')}</b> tak bilkul <b>NO messages</b> — uske baad pyaar se jaga dunga!",
+                html=True,
+            )
+            return True
+        kb = make_kb([
+            [("😴 20 min Nap", "nap:20"), ("😴 30 min Nap", "nap:30")],
+            [("😴 45 min Nap", "nap:45"), ("😴 1 hr Nap", "nap:60")],
+        ])
+        send(cid, "😴 <b>Kitne min ka Power Nap?</b>\nBeech mein bilkul koi message nahi aayega.", html=True, reply_markup=kb)
+        return True
 
     # 0d. Break mode ("break", "break 2", "break 3 hours", "padhne ka maan nahi")
     if re.search(r"\b(break|brek|padhne\s+ka\s+ma+n\s+nahi|ma+n\s+nahi\s+hai|no\s+study)\b", t):
@@ -2332,6 +2376,16 @@ def handle_session_expiry(now_ts):
     elif kind == "break":
         notify("☕ <b>Break khatam!</b> Koi jaldi nahi — jab ready ho toh batao ya 📋 List dekho.\n" + countdown_line(),
                reply_markup=make_kb([[("⏱️ 45 min Focus Start", "sess:start45"), ("📋 List", "show:list")]]))
+    elif kind == "nap":
+        notify(
+            f"⏰ <b>Power Nap ({s.get('min', 30)} min) khatam!</b>\n"
+            "Uttho, 1 glass paani piyo, aankhon par paani maaro — fresh mind se wapas!\n"
+            + countdown_line(),
+            reply_markup=make_kb([
+                [("✅ Uth gaya! 45m Focus", "sess:start45"), ("😴 +15 min aur", "nap:15")],
+                [("📋 List", "show:list")],
+            ]),
+        )
     elif kind == "mute":
         # Gentle quiet-end ping, no nagging
         notify("🤫 Quiet time khatam ho gaya! Jab ready ho bata dena.")
@@ -2376,7 +2430,7 @@ def scheduler_loop():
             in_session = session_active(now_ts)
             with LOCK:
                 cur_sess = state.get("active_session") or {}
-                silent_break = bool(in_session and cur_sess.get("kind") in ("break", "mute"))
+                silent_break = bool(in_session and cur_sess.get("kind") in ("break", "mute", "nap"))
 
             # Strict NO-MESSAGE mode during 2h/3h Break or Mute!
             if silent_break:
@@ -3012,6 +3066,19 @@ if bot:
                     html=True,
                 )
 
+            elif data.startswith("nap:"):
+                mins = int(data.split(":", 1)[1])
+                _, end_dt = start_power_nap(mins)
+                bot.answer_callback_query(call.id, f"😴 {fmt_duration(mins)} nap ON (no msg)")
+                edit_markup(call, None)
+                send(
+                    cid,
+                    f"😴 <b>Power Nap ON — {fmt_duration(mins)}</b>\n"
+                    f"<b>{end_dt.strftime('%H:%M')}</b> tak bilkul <b>NO messages</b> — uske baad pyaar se jaga dunga!\n"
+                    "<i>Pehle utho toh likho <code>resume</code>.</i>",
+                    html=True,
+                )
+
             elif data == "task:reset":
                 with LOCK:
                     state["daily_done"] = {}
@@ -3104,6 +3171,21 @@ if bot:
             html=True,
             reply_markup=main_reply_kb(),
         )
+
+    @bot.message_handler(commands=['nap'])
+    @owner_only
+    def nap_cmd(message):
+        a = arg_of(message)
+        if not a:
+            kb = make_kb([
+                [("😴 20 min Nap", "nap:20"), ("😴 30 min Nap", "nap:30")],
+                [("😴 45 min Nap", "nap:45"), ("😴 1 hr Nap", "nap:60")],
+            ])
+            send(message.chat.id, "😴 <b>Kitne min ka Power Nap?</b>", html=True, reply_markup=kb)
+            return
+        dur = max(5, min(180, int(a) if a.isdigit() else extract_duration_min(a, 30)))
+        _, end_dt = start_power_nap(dur)
+        send(message.chat.id, f"😴 <b>Power Nap ON — {fmt_duration(dur)}</b> ({end_dt.strftime('%H:%M')} tak NO messages).", html=True)
 
     @bot.message_handler(commands=['break'])
     @owner_only
@@ -3442,10 +3524,10 @@ if bot:
         ALERTS_ACTIVE = True
         with LOCK:
             sess = state.get("active_session")
-            if sess and sess.get("kind") in ("break", "mute"):
+            if sess and sess.get("kind") in ("break", "mute", "nap"):
                 state["active_session"] = None
             save_state()
-        bot.reply_to(message, "▶️ Auto reminders resume (break bhi clear).", reply_markup=main_reply_kb())
+        bot.reply_to(message, "▶️ Auto reminders resume (break/nap bhi clear).", reply_markup=main_reply_kb())
 
     @bot.message_handler(commands=['clear'])
     @owner_only
