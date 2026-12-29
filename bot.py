@@ -232,6 +232,9 @@ RAM_LINES = [
     "⚡ Apna kaam karo, apna <b>RAM mat jalao!</b>",
     "📵 Phone side rakho — ek Reel nahi, seedha focus!",
     "🔥 Shant dimag + deep kaam = jeet. <b>RAM bachao!</b>",
+    "🎯 Protect your focus — skip the scroll, do one small block.",
+    "⚡ Less noise, more output. Keep your mind clean!",
+    "🧠 One distraction costs an hour. Stay locked in!",
 ]
 
 WATER_SNACK_LINES = [
@@ -240,6 +243,9 @@ WATER_SNACK_LINES = [
     "🥜 Thoda halka <b>snacks / fruit / dry fruits</b> kha lo aur paani piyo.",
     "💧 Break lo: paani piyo, aankhein door dekho, seedhe baitho.",
     "🍎 Halka snack time? Khaali pet mat padho — paani + kuch healthy le lo.",
+    "💧 Quick hydration check! Drink a glass of water and stretch for 30 sec.",
+    "👀 20-20-20 eye break + drink some water. Your brain needs fuel!",
+    "🪑 Posture check: sit straight, sip water, relax your shoulders.",
 ]
 
 LOW_MODE_TARGETS = (
@@ -296,18 +302,33 @@ def now_ist():
     return datetime.datetime.now(tz)
 
 ANTI_IGNORE_POOL = [
+    # Hinglish (strict-friendly)
     "👀 Gayab kahan ho? Reply tak nahi! Phone side rakho — ek chhota step lo.",
     "🧠 Sach batao, Reels/Shorts to nahi chala rahe? Apna RAM mat jalao!",
     "⚡ Kar kya rahe ho bhai? Time chal raha hai — abhi check-in do.",
     "🚫 Faltu behas ya scroll se dur raho — apna kaam pehle!",
     "📵 Ek Reel se poora ghanta jaata hai. Phone neeche rakho, seat par wapas aao!",
     "🔥 Shant dimag + deep kaam = jeet. Chhota 25-45 min sprint maaro!",
-    "🎯 Silent rehne se target nahi nikalta — status batao ya 📋 List dabao.",
+    "🎯 Silent rehne se target nahi nikalta — status batao ya /list dabao.",
     "💧 Paani piya kya? Seedhe baitho, 2 gahri saans lo, phir start karo.",
     "⏱️ Abhi bistar pe phone ya study table pe? Jo hai seedha batao!",
     "🚀 Perfection mat dhoondo — bas start karo, momentum khud ban jayega.",
-    "📌 Check-in: 1 chhota task tick karo, dimag khud halka hoga.",
+    "📌 Ek chhota task tick karo, dimag khud halka hoga.",
     "🧘 Aankhein door dekho, paani piyo, aur wapas apni jagah par!",
+    # Simple English (mix)
+    "👋 Quick check-in: what are you working on right now?",
+    "🎯 Small progress beats zero progress. Pick one task and hit start!",
+    "📵 Put the phone face down for 45 minutes — your future self will thank you.",
+    "⏳ Time is quietly moving. Want to knock out just one short block?",
+    "🧠 Protect your mental RAM — skip random videos and come back to your desk.",
+    "✨ You don't need motivation, just start the first 5 minutes.",
+    "📋 Tap /list anytime to tick off what's done and see what's left.",
+    "💪 Calm mind, steady pace. Let's do one solid session right now!",
+    # Light random check-ins
+    "☕ Chai/paani break hua ya abhi bhi soch rahe ho start karne ka?",
+    "🎲 Random check: phone screen time zyada ho raha hai ya padhai?",
+    "🌱 Slow day bhi chalta hai — bas 1 chhota tick karke streak zinda rakho.",
+    "🔔 Knock knock! Still on track, or need a short break (`break 2`)?",
 ]
 
 def shuffle_pick(bag_name, pool):
@@ -1246,13 +1267,13 @@ def build_one_task_msg(header=None, dt=None, respect_skipped=True, dynamic=False
                 f"{header or '✅ <b>SHABASH!</b>'}\n"
                 "Din ke saare 5 subjects ho gaye! 🎉\n"
                 "Ab paani piyo, fresh ho — raat <b>9:00 PM</b> ke baad <b>Maths & Code</b> karenge.\n\n"
-                + random.choice(RAM_LINES)
+                + shuffle_pick("ram", RAM_LINES)
             )
             return txt, make_kb([[("⏱️ 45m Extra Focus", "sess:start45")]])
         txt = (
             f"{header or '🎉 <b>LEGEND!</b>'}\n"
             "Aaj ke saare subjects complete ho gaye!\n"
-            "11:55 PM par final report aayegi. " + random.choice(RAM_LINES)
+            "11:55 PM par final report aayegi. " + shuffle_pick("ram", RAM_LINES)
         )
         return txt, None
 
@@ -1590,15 +1611,14 @@ def build_sleep_gate_msg():
     )
 
 def build_dynamic_nudge(task_label=None):
-    """Anti-repeat Hinglish nudge via persistent ShuffleBag (+ optional fresh Groq nudge)."""
-    if GROQ_API_KEY and random.random() < 0.35:
+    """Anti-repeat Hinglish + English nudge via persistent ShuffleBag (+ fresh Groq nudge 40% of the time)."""
+    if GROQ_API_KEY and random.random() < 0.40:
+        lang = random.choice(["simple Hinglish", "short crisp English", "playful Hinglish + English mix"])
         t_hint = f" Current pending task: {task_label}." if task_label else ""
         prompt = (
-            "Write ONE fresh, unpredictable, witty-strict 1-2 line Hinglish check-in message "
-            "for a student who hasn't replied in a while. Mix ideas randomly like: "
-            "'gayab kahan ho?', 'kar kya rahe ho?', 'phone/reels to nahi chala rahe?', "
-            "'apna RAM mat jalao', 'faltu behas ya time waste?'. "
-            "Never repeat clichés verbatim, keep it short, punchy, friendly-strict like an elder brother. "
+            f"Write ONE fresh, unpredictable, witty-but-calm 1-2 line check-in message in {lang} "
+            "for a student who hasn't replied in a while. Vary the tone randomly (friendly, playful, "
+            "calm, or lightly strict). Never repeat clichés verbatim, keep it short and natural. "
             "No markdown quotes, no hashtags." + t_hint
         )
         try:
@@ -2743,7 +2763,7 @@ def scheduler_loop():
                     f"🕖 <b>7 BAJ GAYE — 6–9 PM CATCH-UP!</b>\n"
                     f"Pichhe ka <b>{esc(pick['label'])}</b> abhi baki hai.\n"
                     "Abhi <b>45 min</b> deke nipata lo — 45 min baad phir puchunga: <i>hua ya nahi?</i>\n"
-                    + random.choice(RAM_LINES),
+                    + shuffle_pick("ram", RAM_LINES),
                     reply_markup=kb,
                 )
 
@@ -2773,7 +2793,7 @@ def scheduler_loop():
                     with LOCK:
                         schedule_next_water(now_ts)
                         save_state()
-                    notify(random.choice(WATER_SNACK_LINES))
+                    notify(shuffle_pick("water", WATER_SNACK_LINES))
                 elif np_ and now_ts >= np_:
                     with LOCK:
                         schedule_next_phone(now_ts)
